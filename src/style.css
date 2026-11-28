@@ -107,7 +107,7 @@ kbd { padding: 2px 5px; background: #1d1f29; border: 1px solid #535464; color: v
 .code-view > div span { margin-left: auto; color: var(--muted); font-size: 9px }
 .code-view pre { margin: 0; padding: 5px 0; overflow-x: auto }
 .code-view pre code { display: block; padding: 3px 8px; color: #e6e1dc; font-size: clamp(10px, 1.15vw, 13px); border-left: 2px solid transparent; width: max-content; min-width: 100%; line-height: 1.52 }
-.code-view pre code span { display: inline-block; width: 20px; color: #aca8bc }
+.code-view pre code .line-no { display: inline-block; width: 20px; color: #aca8bc }
 .code-view pre code.active-line { border-color: var(--gold); background: #514339; color: #ffe0a0 }
 .phase-body, .puzzle, .completion { display: grid; justify-items: start; gap: 10px; min-width: 0 }
 .phase-body h3, .completion h3 { font: 680 18px var(--heading) }

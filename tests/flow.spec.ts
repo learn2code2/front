@@ -351,3 +351,42 @@ test('vestuario, nombre de usuario, vista animada y persistencia', async ({ page
   await expect(radio(page, 'Órbita')).toBeChecked()
   await expect(username).toHaveValue('Nébula_7')
 })
+
+test('la sala llena la pantalla, vincula código con memoria y prueba en vivo', async ({ page }) => {
+  for (const [width, height] of [[1440, 1050], [1280, 720]] as const) {
+    await page.setViewportSize({ width, height })
+    await page.goto('/play/mundo-1/1-1')
+    expect(await page.evaluate(() => ({
+      noHeader: !document.querySelector('.site-header'),
+      topbar: Math.round(document.querySelector('.room-topbar')!.getBoundingClientRect().height),
+      noScroll: document.documentElement.scrollWidth === innerWidth && document.documentElement.scrollHeight === innerHeight,
+    }))).toEqual({ noHeader: true, topbar: 48, noScroll: true })
+  }
+
+  await page.locator('[data-tok="total"]').first().hover()
+  await expect(button(page, 'Cofre total')).toHaveClass(/\blit\b/)
+  await button(page, 'Cofre i').hover()
+  await expect(page.locator('[data-tok="i"]').first()).toHaveClass(/\blit\b/)
+
+  await page.keyboard.press('2')
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('Observa la ejecución')).toBeVisible()
+  for (let n = 0; n < 4; n++) await page.keyboard.press('Space')
+  await expect(button(page, 'Cofre total')).toContainText('3')
+
+  await button(page, 'Ejecutar todo').click()
+  await button(page, 'Ir a investigar').click()
+  await button(page, 'Cofre i').click()
+  await button(page, 'Cofre total').click()
+  await button(page, 'Ir a modificar').click()
+
+  await radio(page, '<=').check()
+  await button(page, 'Probar en la sala').click()
+  await expect(page.getByText('IndexOutOfBounds')).toBeVisible()
+  await button(page, 'Volver al array').click()
+
+  await radio(page, '<').check()
+  await button(page, 'Probar en la sala').click()
+  await expect(page.getByText('Probando en la sala: resultado total = 15.')).toBeVisible()
+})
+

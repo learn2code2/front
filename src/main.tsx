@@ -39,7 +39,7 @@ function Play({ worldId, roomId, avatar, avatarControl, enter, busy }: {
   if (!room) return <Message title="Sala no encontrada" text="Elige una sala que aparezca en el mapa." href={mapLink} />
   const lock = roomLock(world, roomId, completed)
   if (lock) return <Message title="Sala bloqueada" text={lock} href={mapLink} />
-  return <RoomView room={room} avatar={avatar} mapLink={`${mapLink}?puesto=${room.id}`} frozen={busy}
+  return <RoomView room={room} avatar={avatar} avatarControl={avatarControl} mapLink={`${mapLink}?puesto=${room.id}`} frozen={busy}
     onComplete={() => setCompleted(api.complete(world, roomId))} />
 }
 
@@ -123,10 +123,14 @@ function App() {
 
   const game = <Play key={route} worldId={worldId} roomId={roomId} avatar={avatar}
     avatarControl={avatarControl} enter={enter} busy={Boolean(iris)} />
-  const showingMap = (pathname === '/' || play) && !roomId && api.getWorld(worldId)
+  const world = pathname === '/' || play ? api.getWorld(worldId) : undefined
+  const activeRoom = world && roomId ? world.islands.flatMap(({ rooms }) => rooms).find(({ id }) => id === roomId) : undefined
+  const showingMap = Boolean(world && !roomId)
+  const showingRoom = Boolean(world && activeRoom && !roomLock(world, activeRoom.id, api.progress(worldId)))
+  const fullscreen = showingMap || showingRoom
   return <div className="game-shell" data-iris={iris ? iris.opening ? 'opening' : 'closing' : undefined}>
     <div className="game-frame" ref={frame} inert={Boolean(iris)}>
-    {showingMap ? game : <>
+    {fullscreen ? game : <>
     <header className="site-header">
       <div className="header-inner">
         <a className="brand" href="/" aria-label="Code2Escape, inicio">
