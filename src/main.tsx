@@ -219,9 +219,9 @@ function App() {
         <a className="brand" href="/" aria-label="Code2Escape, inicio">
           <span className="brand-icon" aria-hidden="true">[2]</span><strong>Code<span>2</span>Escape</strong></a>
         <nav aria-label="Navegación principal">
-          <a href={demoLink} aria-current={pathname === '/' || Boolean(play) ? 'page' : undefined}><Map aria-hidden="true" /> <span>Mapa</span></a>
-          <a href="/editor" aria-current={editing ? 'page' : undefined}><Pencil aria-hidden="true" /> <span>Editor</span></a>
-          <a href="/join" aria-current={joining ? 'page' : undefined}><Key aria-hidden="true" /> <span>Unirse</span></a>
+          <a href={demoLink} aria-current={pathname === '/' || Boolean(play) ? 'page' : undefined}><Map aria-hidden="true" /> Mapa</a>
+          <a href="/editor" aria-current={editing ? 'page' : undefined}><Pencil aria-hidden="true" /> Editor</a>
+          <a href="/join" aria-current={joining ? 'page' : undefined}><Key aria-hidden="true" /> Unirse</a>
         </nav>
         {avatarControl}
       </div>

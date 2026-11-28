@@ -51,15 +51,6 @@
 .join-chip:hover:not(:disabled) { background: #f5f2e3 }
 .join-chip:active:not(:disabled) { translate: 2px 2px; box-shadow: 2px 2px 0 var(--ink) }
 
-/* Con tres enlaces la cabecera no cabe en un móvil: solo iconos (y el [2] de la marca);
-   el texto queda para los lectores de pantalla. */
-@media (max-width: 520px) {
-  .header-inner nav { gap: 14px }
-  .header-inner nav a { min-width: 32px; min-height: 44px; justify-content: center }
-  .header-inner nav a[aria-current="page"] { box-shadow: inset 0 -3px #172832 }
-  .brand strong, .header-inner nav a span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
-}
-
 /* Mapa provisional: pantalla completa como las salas, con la barra de la sala arriba. */
 .world-stations {
   height: 100vh; height: 100dvh; display: grid; grid-template-rows: 48px minmax(0, 1fr); overflow: clip;
