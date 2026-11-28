@@ -65,6 +65,174 @@ function foliage(ctx: CanvasRenderingContext2D, x: number, y: number, color: Col
   }
 }
 
+function drawSprite(ctx: CanvasRenderingContext2D, x: number, y: number, rows: readonly string[], palette: Record<string, string>) {
+  const ox = Math.round(x)
+  const oy = Math.round(y)
+  rows.forEach((row, dy) => {
+    for (let dx = 0; dx < row.length; dx++) {
+      const color = palette[row[dx]]
+      if (color) {
+        ctx.fillStyle = color
+        ctx.fillRect(ox + dx, oy + dy, 1, 1)
+      }
+    }
+  })
+}
+
+const indibilPalette: Record<string, string> = {
+  o: '#181e26',
+  k: '#64544c',
+  L: '#f8efdc',
+  S: '#ebd9be',
+  a: '#d3bd98',
+  u: '#aa9272',
+  v: '#1c1c28',
+  w: '#302c3b',
+  d: '#283942',
+  b: '#46646e',
+  B: '#779a9c',
+  h: '#b7d1c8',
+  c: '#262e38',
+}
+
+const indibilSprite = [
+  '..kkkkkkkkkkkkkkkkkkkkkkkkkk..',
+  '..kLLLLLLLLLLLLLLLLLLLLLLLLk..',
+  '...kSSaSSSSSSSoBhoSSSSSSSSk...',
+  '...kSSSSSSSSSoSoBboSSSSSSSk...',
+  '...kSSSaSSSSohSoBboSSSaSSSk...',
+  '...kSSSSSSSoBoSoBboSSSSSSSk...',
+  '...kSSaSSSoBoSSoBboLLLLSSSk...',
+  '...kSSSSLoBoBbhBoBoSSLLLSSk...',
+  '...kSSLLoBoSBbhbBoSSLLaSSSk...',
+  '...kSLLaSoBoBBbBoBboSLLLSSk...',
+  '...kLLaSukoBbhbBoBbhkoLLSSk...',
+  '...kSSukvvobBbhBoBbhvvkuSSk...',
+  '...kSSukvvoBbbBboBbbvvkuSSk...',
+  '...kSaakvvoBBhbboBbhBvkuSSk...',
+  '...kSSukvvoBbbbooBbhBbkuSSk...',
+  '...kSSukvvoBbhbooBBhboBkuSk...',
+  '...kSaakvvoBbbboobbbboBkuSk...',
+  '...kSSukvvoBbhboobbbvoBkuSk...',
+  '...kSSukvvohBBboBvobBovuSSk...',
+  '...kSSukoohBBbvoBvoBboBkuSk...',
+  '.oohhhhhhuvBBbvoBvoBboBkuSk...',
+  'ohBBohkkuvvboBvoBvoBboBkuSk...',
+  '.ookSSukvvvboBvoBvoBboBkuSk...',
+  '...kSSukwwvboBvoBvoBboBkuSk...',
+  '...kSSukvooBBBBBBBBBBbvuSSk...',
+  '...kSSukvodbbbbbbbbbbduuSSk...',
+  '...kkkkkkooooooooooooookkkk...',
+]
+
+const pagesosPalette: Record<string, string> = {
+  o: '#1b2227',
+  d: '#394340',
+  b: '#5e6a60',
+  B: '#919d8b',
+  h: '#cfd4bf',
+  p: '#50423f',
+  P: '#e0caa0',
+  m: '#bc9f75',
+  r: '#8e7556',
+}
+
+const pagesosSprite = [
+  '.............oooo...........',
+  '............oBhhBo..........',
+  '............obBBbo..........',
+  '.....oooo...oBBBBbo.........',
+  '....ohBBho..oBbhbbo.........',
+  '...ohBdbBho..obBbo..........',
+  '...oBhbbhBo..ooBboooooooo...',
+  '....oBhhBo..oBBbBBbBhhhhBBo.',
+  '....ooBboo.oBBhBBhBBooBBBhoo',
+  '...oBBBBbo.oBbhBbhBbo.oBboo.',
+  '..oBboBbhboobhbBBhbBo..oBo..',
+  '..oBo.oBbbboBhbBbhbBbo.oBo..',
+  '.oBBo.oBbhboBboBbhbBbooBo...',
+  'oBhBBbobbbboBboBBBBbboo.....',
+  'oBbhBboBhBboBbobbbbbbo......',
+  'oBBbBboBhBboBboBBhBBbo......',
+  'oBbhBboBhBboBboBbhBbhbo.....',
+  '.oBBBboBhBbooo.oBbhBbhbo....',
+  '..ooooBhbBBbo..oBboobBbo....',
+  '....oBhbBBhbo..oBbo.oBbo....',
+  '....oBhbBBhbo..oBbo.oBbo....',
+  '....oBhbBBhbo..oBbo.oBbo....',
+  '....oBhbBBhbo..oBbo.oBbo....',
+  '....oBbbBbbbo..obbo.obbo....',
+  '....oBbo.oBbo..oBbo.oBbo....',
+  '..pppppppppppppppppppppp....',
+  '..pPPPPPPPPPPPPPPPPPPPPp....',
+  '..pPmmmmmmmmmmmmmmmmmmPp....',
+  '..pPmrrrrrrrrrrrrrrrrrPp....',
+  '..pppppppppppppppppppppp....',
+]
+
+const seuVellaPalette: Record<string, string> = {
+  o: '#4a3632',
+  w: '#28212b',
+  s: '#8c613e',
+  m: '#b98b52',
+  g: '#dbb26d',
+  l: '#efd392',
+  h: '#f8e9bf',
+  c: '#494047',
+}
+
+const seuVellaSprite = [
+  '..........o..o..o..o..............',
+  '..........oh.oh.oh.oh.............',
+  '..........oloolooloomo............',
+  '..........olwglwglwmo.............',
+  '..........olwglwglwmo.............',
+  '.........oolwglwglwmoo............',
+  '.........ohlwglwglwmho............',
+  '.........olgglgglggmmo............',
+  '........olhhhhhhhhhhlmo...........',
+  '........oosssssssssssso...........',
+  '.........ollggglggmmo.............',
+  '.........olwggwwgmwmo.............',
+  '.........olwggwcgmwmo.............',
+  '.........olwggwwgmwmo.............',
+  '.........olwggwwgmwmo.............',
+  '.........ollggglggmmo.............',
+  '.........ollggglhgmmo.............',
+  '.........olwggghchmmo..ooooo......',
+  '.........olwggglhgmmo.olggmmo.ooo.',
+  '.........ollggggggmmoolhgwhmoolmo.',
+  '.......o.ollggwgmgmmoolhgwhmoolmo.',
+  '......ohoollggwgmgmmoolgggmmoogmo.',
+  '......olmolgggwgggmmoolggggmoogmo.',
+  '..oooooomolgggggggmmooolgggggggmo.',
+  '.ollllggmolgggwgggmmooolglglglgmo.',
+  '.olgggggmolgggwgggmmooolslglglsmo.',
+  '.olggmggmolgggggggmmooolslslglsmo.',
+  '.olgggggmolgggggggmmooolglglglwmo.',
+  '.olggwwgmolgggggggmmooolslglglwmo.',
+  '.olggwwgmolgggggggmmooolslglglgmo.',
+  'ollllllllllllllllllllllllllllllllo',
+  'ollllllllggggggggggggggggggmmmmmmo',
+  'olggggmggggggggggmggggggggmggmmmso',
+  'olggmgggggmggggggggmggggmggggmmmso',
+  'ommmmmmmmmmmmmmmmmmmmmmmmmmmmmmmso',
+  'oooooooooooooooooooooooooooooooooo',
+]
+
+function lleidaMonument(ctx: CanvasRenderingContext2D, x: number, y: number, kind: number, color: Colorway) {
+  if (kind === 0) {
+    rect(ctx, color[3], x - 14, y - 3, 29, 7)
+    drawSprite(ctx, x - 15, y - 25, indibilSprite, indibilPalette)
+  } else if (kind === 1) {
+    rect(ctx, color[3], x - 12, y - 3, 27, 7)
+    drawSprite(ctx, x - 11, y - 28, pagesosSprite, pagesosPalette)
+  } else {
+    rect(ctx, color[3], x - 12, y - 4, 38, 9)
+    drawSprite(ctx, x - 10, y - 34, seuVellaSprite, seuVellaPalette)
+  }
+}
+
 function site(ctx: CanvasRenderingContext2D, x: number, y: number, kind: number, color: Colorway) {
   rect(ctx, color[3], x - 15, y - 4, 31, 11)
   if (kind === 2) {
@@ -119,7 +287,7 @@ export function drawOverworld(ctx: CanvasRenderingContext2D, avatar: Avatar, pos
       rect(ctx, shade, x + a - 11, y + b + 6, 5, 1)
       foliage(ctx, x + a, y + b, color, index !== 0)
     }
-    rooms.forEach(([a, b], kind) => site(ctx, x + a, y + b - 6, kind, color))
+    rooms.forEach(([a, b], kind) => (index === 0 ? lleidaMonument : site)(ctx, x + a, y + b - 6, kind, color))
   })
   rect(ctx, '#dcb786', 242, 224, 22, 4)
   rect(ctx, '#937051', 246, 228, 15, 3)
