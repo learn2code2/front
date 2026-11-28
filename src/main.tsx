@@ -20,7 +20,7 @@ import { EditorPage } from './pages/EditorPage.tsx'
 import { JoinPage } from './pages/JoinPage.tsx'
 import { OverworldMap } from './pages/OverworldMap.tsx'
 import { RoomView } from './pages/RoomView.tsx'
-import { WorldStations } from './pages/WorldStations.tsx'
+import { DynamicMap } from './pages/DynamicMap.tsx'
 import { api } from './services/api.ts'
 import { artifactForRoom, publishWorld } from './services/aula.ts'
 import type { StationArtifact } from './services/aula.ts'
@@ -96,8 +96,7 @@ function SubjectWorld({ subjectId, artifactId, avatar, avatarControl, enter, bus
   if (loaded === 'error') return <Message title="Sin conexión" text="No se ha podido cargar el archipiélago. Inténtalo de nuevo en un momento." href={mapLink} />
   const { tree, progress } = loaded
   if (!tree) return <Message title="Archipiélago no encontrado" text="Vuelve a escribir el código que te ha dado tu profe." href="/join" />
-  // TODO(B): sustituir por <DynamicMap tree progress avatar avatarControl onEnter busy />
-  if (!artifactId) return <WorldStations tree={tree} progress={progress} avatar={avatar} avatarControl={avatarControl} onEnter={enter} busy={busy} />
+  if (!artifactId) return <DynamicMap tree={tree} progress={progress} avatar={avatar} avatarControl={avatarControl} onEnter={enter} busy={busy} />
   const station = worldStations(tree, progress).find(({ artifact }) => artifact.id === artifactId)
   if (!station) return <Message title="Puesto no encontrado" text="Elige un puesto que aparezca en el mapa." href={mapLink} />
   const lock = artifactLock(tree, artifactId, progress)
