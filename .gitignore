@@ -6,3 +6,5 @@ result
 *.exe
 .idea/
 juego
+node_modules/
+dist/
