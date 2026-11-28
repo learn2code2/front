@@ -4,7 +4,7 @@ import { Lock } from 'pixelarticons/react'
 import type { Avatar } from '../game/avatar.ts'
 import { mapViewport, projectMapPoint } from '../game/mapViewport.ts'
 import type { MapSpace } from '../game/mapViewport.ts'
-import { drawOverworld, drawTerrain, mapHeight, mapWidth, nodes, routePoints, stationPosition } from '../game/overworldArt.ts'
+import { drawOverworld, drawTerrain, nodes, routePoints, stationPosition, terrainHeight, terrainWidth } from '../game/overworldArt.ts'
 
 export type ScreenPoint = { left: number; top: number }
 export type Journey = { from: string; to: string }
@@ -45,8 +45,8 @@ export function OverworldCanvas({ space, avatar, selected, journey, barrier, act
     const overlay = markers.current!
     const callout = notice.current!
     const terrain = document.createElement('canvas')
-    terrain.width = mapWidth
-    terrain.height = mapHeight
+    terrain.width = terrainWidth
+    terrain.height = terrainHeight
     const cached = terrain.getContext('2d')
     const ctx = raster.getContext('2d')
     if (!ctx || !cached) return

@@ -6,6 +6,10 @@ type Point = [number, number]
 type Colorway = readonly [sand: string, cliff: string, grass: string, shade: string, light: string]
 export const mapWidth = 600
 export const mapHeight = 360
+// El atlas pinta también el mar de los márgenes para que el encuadre panorámico parezca una carta náutica.
+export const seaExtent = { left: -150, top: -60, right: 750, bottom: 420 }
+export const terrainWidth = seaExtent.right - seaExtent.left
+export const terrainHeight = seaExtent.bottom - seaExtent.top
 
 const amber: Colorway = ['#efd499', '#b87559', '#acbd68', '#829f63', '#d9d887']
 const moss: Colorway = ['#e3c996', '#a77e68', '#74aa85', '#538b75', '#a3c599']
@@ -659,7 +663,68 @@ function drawSea(ctx: CanvasRenderingContext2D, left: number, top: number, width
   }
 }
 
+// Adornos del mar: solo colores ya usados en el mapa, sin ámbar ni lima, que son de foco y estado activo.
+const chart = { deep: '#3d6f78', star: '#407780', foam: '#659096', wet: '#182e39', sand: '#dcb786', cream: '#f2e0b4' }
+
+function compassRose(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  for (let i = 0; i < 32; i++) {
+    const angle = i * Math.PI / 16
+    rect(ctx, chart.deep, x + Math.round(Math.cos(angle) * 16), y + Math.round(Math.sin(angle) * 16), 1, 1)
+  }
+  const spike = (ux: number, uy: number, length: number, fill: string) => {
+    for (let step = 0; step < length; step++) {
+      const wide = Math.max(1, 3 - Math.floor(step * 3 / length))
+      if (ux === 0) rect(ctx, fill, x - wide, y + uy * step, wide * 2 + 1, 1)
+      else rect(ctx, fill, x + ux * step, y - wide, 1, wide * 2 + 1)
+    }
+  }
+  for (const [ux, uy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
+    for (let step = 0; step < 10; step++) {
+      const size = step > 5 ? 1 : 2
+      rect(ctx, chart.deep, x + ux * step - (size >> 1), y + uy * step - (size >> 1), size, size)
+    }
+  }
+  for (const [ux, uy] of [[1, 0], [0, 1], [-1, 0]] as const) spike(ux, uy, 15, chart.star)
+  spike(0, -1, 15, chart.sand) // El norte en color arena para que la orientación se lea de lejos.
+  rect(ctx, chart.cream, x - 1, y - 1, 3, 3)
+}
+
+function islet(ctx: CanvasRenderingContext2D, x: number, y: number, sand: string, cliff: string, tree: boolean) {
+  pixelShape(ctx, chart.wet, [[x - 16, y + 2], [x - 8, y - 5], [x + 6, y - 6], [x + 16, y - 1], [x + 13, y + 7], [x - 12, y + 7]])
+  pixelShape(ctx, cliff, [[x - 14, y + 2], [x - 7, y - 4], [x + 5, y - 5], [x + 14, y], [x + 11, y + 5], [x - 10, y + 5]])
+  pixelShape(ctx, sand, [[x - 11, y + 1], [x - 6, y - 3], [x + 4, y - 3], [x + 11, y], [x + 8, y + 3], [x - 8, y + 3]])
+  if (tree) {
+    rect(ctx, '#8f6252', x - 1, y - 8, 2, 7)
+    rect(ctx, '#3c685d', x - 3, y - 12, 7, 3)
+    rect(ctx, '#4c846a', x - 5, y - 10, 11, 3)
+    rect(ctx, '#5a9474', x - 7, y - 9, 4, 2)
+    rect(ctx, '#5a9474', x + 4, y - 9, 4, 2)
+  }
+  rect(ctx, chart.foam, x - 18, y + 7, 7, 1)
+  rect(ctx, chart.foam, x + 10, y + 7, 8, 1)
+}
+
+function rocks(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  for (const [dx, dy, width] of [[-7, 0, 6], [2, -3, 8], [11, 1, 5]] as const) {
+    rect(ctx, chart.wet, x + dx, y + dy, width, 4)
+    rect(ctx, chart.star, x + dx, y + dy - 2, width - 1, 3)
+    rect(ctx, chart.foam, x + dx + 1, y + dy - 2, Math.max(1, width - 4), 1)
+  }
+  rect(ctx, chart.foam, x - 9, y + 4, 27, 1)
+}
+
+function drawChartProps(ctx: CanvasRenderingContext2D) {
+  compassRose(ctx, -92, 92)
+  islet(ctx, -58, 240, amber[0], amber[1], true)
+  islet(ctx, 686, 136, moss[0], moss[1], true)
+  rocks(ctx, 694, 268)
+  rocks(ctx, 636, 314)
+}
+
 export function drawTerrain(ctx: CanvasRenderingContext2D) {
+  ctx.save()
+  ctx.translate(-seaExtent.left, -seaExtent.top)
+  drawChartProps(ctx)
   for (const bridge of bridges) drawBridge(ctx, bridge)
   islands.forEach(({ x, y, shore, color, rooms, pedestals, grove }, index) => {
     const [sand, cliff, grass, shade, light] = color
@@ -685,6 +750,7 @@ export function drawTerrain(ctx: CanvasRenderingContext2D) {
       else site(ctx, x + a, y + b - 6, kind, color)
     })
   })
+  ctx.restore()
 }
 
 function drawBoat(ctx: CanvasRenderingContext2D, time: number) {
@@ -719,7 +785,7 @@ export function drawOverworld(ctx: CanvasRenderingContext2D, terrain: HTMLCanvas
   ctx.translate(originX, originY)
   drawSea(ctx, -originX, -originY, width, height, time)
   drawBoat(ctx, time)
-  ctx.drawImage(terrain, 0, 0)
+  ctx.drawImage(terrain, seaExtent.left, seaExtent.top)
   for (const [i, [x, y, color]] of ([[357, 105, '#e4ab5e'], [164, 209, '#bee39e'], [493, 205, '#d5b6ea']] as const).entries()) {
     const flap = (Math.floor(time / 160) + i) % 3
     rect(ctx, '#334549', x, y - 12, 1, 12)
