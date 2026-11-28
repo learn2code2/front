@@ -268,7 +268,7 @@ test('el mapa se anima, el iris conserva el historial y el sonido es opcional', 
   await expect(page.locator('.game-frame')).not.toHaveAttribute('inert')
 
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.reload()
+  await page.goto('/play/mundo-1?puesto=1-2')
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
   const still = await pixels()
   await page.evaluate(() => new Promise<void>((resolve) => setTimeout(resolve, 220)))
