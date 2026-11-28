@@ -62,7 +62,17 @@ asignaturas, temas y artifacts sin escribir HTML ni código. Cada artifact es un
 - Doble clic en el lienzo para editar textos, código y opciones; arrastrar para mover entre zonas.
 - Modo grabación: elige un paso en la tira inferior y lo que cambies se guarda como cambio de ese paso.
 - «Probar como alumno» abre el player en modo vista previa y muestra los eventos que recibiría la plataforma.
-- La IA (⚙ para poner una clave de OpenAI) se llama desde el navegador **solo para probar**; en producción va en el back.
+- A la derecha, un chat con la IA (⚙ para poner una clave de OpenAI): responde dudas, propone cambios sobre el artifact
+  o el objeto seleccionado y crea artifacts nuevos. Las propuestas se ven en el lienzo antes de aceptarlas. Se llama
+  desde el navegador **solo para probar**; en producción va en el back.
+- «☰ Propiedades» abre el panel con todas las propiedades del objeto seleccionado.
+- «⟳ Generar pasos desde el código» ejecuta el código de verdad (Python con Pyodide, en un Web Worker)
+  y crea un paso por línea con los valores reales: variables, arrays, consola, tabla de traza y pila.
+- Plantillas de teoría: traza animada con pregunta, traza con tabla, pila de llamadas y explicación
+  explorable (el alumno cambia los datos y el código se vuelve a ejecutar).
+- Plantillas de práctica: predice y ejecuta, ordenar código, encontrar el bug, completar el hueco
+  (también comprobado ejecutando tests) y simular un algoritmo de ordenación a mano.
+- Repaso tipo Vaia (`deck`): tarjetas con opciones, verdadero/falso o para girar; las falladas vuelven al final.
 - Lo creado se guarda en el `localStorage` del navegador hasta que exista la API del back.
 
 ## Capturas

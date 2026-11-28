@@ -205,3 +205,71 @@ button.primario { box-shadow: 2px 2px 0 #0b1518; }
 .form-ia { display: grid; gap: 12px; }
 .form-ia .botones { display: flex; justify-content: flex-end; }
 .ia-sugerencias[hidden], .ia-estado[hidden] { display: none; }
+
+/* ---------- propiedades: cajón sobre el lienzo ---------- */
+.lienzo-marco > .inspector { position: absolute; top: 14px; right: 14px; bottom: 14px; width: 340px; z-index: 6; flex: none;
+  background: var(--panel); border: 1px solid var(--borde); border-radius: 4px; box-shadow: -6px 6px 24px rgba(20,38,44,.18); padding: 14px; overflow: auto; }
+.lienzo-marco > .inspector[hidden] { display: none; }
+.cerrar-cajon { position: sticky; top: 0; justify-self: end; margin: -4px -4px -30px 0; z-index: 1; border: 0; background: var(--panel); color: var(--suave); padding: 2px 7px; }
+.acciones-lienzo { margin-left: auto; display: flex; gap: 6px; align-items: center; padding-bottom: 4px; }
+.barra-pantallas .btn-anadir { margin: 0; }
+.btn-props.activa { background: var(--acento-suave); border-color: var(--acento); color: var(--acento-2); }
+.insignia-previa { position: absolute; top: 22px; left: 50%; transform: translateX(-50%); z-index: 5; background: var(--ia); color: #fff; font-size: 12px; font-weight: 600; padding: 4px 12px; border-radius: 99px; box-shadow: 0 4px 14px rgba(107,79,168,.35); pointer-events: none; white-space: nowrap; }
+
+/* ---------- chat con la IA (lateral derecho) ---------- */
+.lateral.chat { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-left: 1px solid var(--borde); }
+.chat-cab { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--borde); }
+.chat-cab strong { font: 600 14px "Space Grotesk", "Inter", sans-serif; }
+.chat-cab .sep { flex: 1; }
+.chat-cab .ia-chispa { color: var(--ia); }
+.chat-mensajes { flex: 1; min-height: 0; overflow: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.chat-vacio { margin: auto 6px; text-align: center; display: grid; gap: 6px; justify-items: center; color: var(--suave); }
+.chat-vacio-ico { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: var(--ia-suave); color: var(--ia); font-size: 18px; }
+.chat-vacio strong { color: var(--texto); font: 600 14px "Space Grotesk", sans-serif; }
+.chat-vacio p { margin: 0; font-size: 12.5px; line-height: 1.5; }
+.msg { max-width: 92%; padding: 8px 11px; border-radius: 10px; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.msg p { margin: 0 0 .4em; } .msg p:last-child { margin: 0; }
+.msg code { font: 12px "JetBrains Mono", monospace; background: rgba(20,38,44,.07); padding: 0 4px; border-radius: 3px; }
+.msg.profe { align-self: flex-end; background: var(--acento); color: #fff; border-bottom-right-radius: 3px; white-space: pre-wrap; }
+.msg.ia { align-self: flex-start; background: var(--fondo); border-bottom-left-radius: 3px; display: grid; gap: 8px; }
+.msg.error { align-self: stretch; background: var(--mal-suave); color: var(--mal); display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.msg.pensando { color: var(--suave); display: flex; gap: 8px; align-items: center; }
+.puntos { display: inline-flex; gap: 3px; }
+.puntos i { width: 5px; height: 5px; border-radius: 50%; background: var(--ia); animation: puntito 1s infinite; }
+.puntos i:nth-child(2) { animation-delay: .15s; } .puntos i:nth-child(3) { animation-delay: .3s; }
+@keyframes puntito { 0%, 100% { opacity: .25; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-2px); } }
+.prop { background: var(--panel); border: 1px solid #d8cdf0; border-left: 3px solid var(--ia); border-radius: 6px; padding: 8px 10px; display: grid; gap: 4px; font-size: 12.5px; }
+.prop.estado-aceptada { border-left-color: var(--ok); opacity: .8; }
+.prop.estado-descartada { border-left-color: var(--borde); opacity: .6; }
+.prop-titulo { font-weight: 600; }
+.prop ul { margin: 0; padding-left: 1.1em; color: var(--suave); }
+.prop-error { color: var(--mal); }
+.prop-botones { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 2px; }
+.prop-botones .enlace { border: 0; background: none; color: var(--suave); padding: 2px 4px; }
+.prop-vista { margin-left: auto; font-size: 11px; color: var(--ia); }
+.prop-estado { font-size: 12px; color: var(--suave); }
+.chat-pie { padding: 10px 12px 12px; border-top: 1px solid var(--borde); display: grid; gap: 8px; }
+.chat-sugeridas { display: flex; gap: 5px; flex-wrap: wrap; }
+.chat-sugeridas:empty { display: none; }
+.chip-sug { font-size: 12px; padding: 3px 9px; border-radius: 99px; background: var(--panel); border-color: var(--borde); color: var(--suave); text-align: left; }
+.chip-sug:hover:not(:disabled) { border-color: var(--ia); color: var(--ia) !important; background: var(--ia-suave); }
+.chat-caja { border: 1px solid var(--borde); border-radius: 8px; background: #fff; padding: 6px 6px 6px 10px; display: grid; gap: 4px; transition: border-color .15s, box-shadow .15s; }
+.chat-caja:focus-within { border-color: var(--ia); box-shadow: 0 0 0 3px var(--ia-suave); }
+.chat-contexto:empty { display: none; }
+.chip-ctx { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 600; color: var(--ia); background: var(--ia-suave); border-radius: 99px; padding: 1px 4px 1px 9px; }
+.chip-ctx.suave { color: var(--suave); background: var(--fondo); padding-right: 9px; font-weight: 500; }
+.chip-ctx button { border: 0; background: none; padding: 0 4px; color: inherit; font-size: 11px; }
+.chat-fila { display: flex; gap: 6px; align-items: flex-end; }
+.chat-fila textarea { border: 0; padding: 4px 0; resize: none; box-shadow: none !important; max-height: 140px; line-height: 1.45; }
+.chat-enviar { flex: none; width: 30px; height: 30px; padding: 0; border-radius: 50%; background: var(--ia); border-color: var(--ia); color: #fff; font-weight: 700; }
+.chat-enviar:hover:not(:disabled) { background: #563c8f; color: #fff !important; }
+.chat-fila textarea { overflow-y: hidden; }
+
+/* tarjetas del mazo en el inspector */
+.tarjetas-ed { display: grid; gap: 8px; }
+.tarjeta-ed { display: grid; gap: 6px; padding: 8px; border: 1px solid var(--borde); border-radius: 4px; background: #fafbf6; }
+.tarjeta-ed-cab { display: flex; align-items: center; gap: 4px; font-size: 12px; }
+.tarjeta-ed-cab .sep { flex: 1; }
+.tarjeta-ed .botones { display: flex; gap: 6px; flex-wrap: wrap; }
+.mini.enlace { border: 0; background: none; color: var(--suave); padding: 2px 0; }
+.btn-generar:not(:disabled) { border-color: var(--acento); color: var(--acento-2); font-weight: 600; }

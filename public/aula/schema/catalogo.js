@@ -90,12 +90,15 @@ export const CATALOGO = {
     props: [{ name: 'lines', kind: 'lista', label: 'Líneas', default: [] }],
   },
   stack: {
-    familia: 'programacion', nombre: 'Pila de llamadas', fase: 3,
-    props: [{ name: 'frames', kind: 'lista', label: 'Marcos', default: [] }],
+    familia: 'programacion', nombre: 'Pila de llamadas', fase: 2,
+    props: [{ name: 'frames', kind: 'lista', label: 'Marcos', default: [{ function: '<módulo>', variables: [] }], ayuda: '[{ "function": "doble", "variables": [{ "name": "x", "value": 4 }] }] · el último es la cima' }],
   },
   trace_table: {
-    familia: 'programacion', nombre: 'Tabla de traza', fase: 3,
-    props: [{ name: 'columns', kind: 'lista', label: 'Columnas', default: [] }, { name: 'rows', kind: 'lista', label: 'Filas', default: [] }],
+    familia: 'programacion', nombre: 'Tabla de traza', fase: 2,
+    props: [
+      { name: 'columns', kind: 'lista', label: 'Columnas', default: ['i', 'total'], ayuda: 'Nombres de variables: al generar los pasos se rellenan solas' },
+      { name: 'rows', kind: 'lista', label: 'Filas', default: [], ayuda: '[[0, 0], [1, 5]]' },
+    ],
   },
 
   // --- interactivos ---
@@ -148,9 +151,9 @@ export const CATALOGO = {
     ],
   },
   control: {
-    familia: 'interactivo', nombre: 'Control', fase: 3,
+    familia: 'interactivo', nombre: 'Control', fase: 2,
     props: [
-      { name: 'variant', kind: 'enum', options: ['slider', 'number', 'text', 'number_list', 'button'], default: 'slider', label: 'Tipo' },
+      { name: 'variant', kind: 'enum', options: ['slider', 'number', 'text', 'number_list', 'button'], default: 'number_list', label: 'Tipo' },
       { name: 'label', kind: 'texto', label: 'Etiqueta', default: 'Cambia el valor' },
       { name: 'target', kind: 'ref', label: 'Objetivo', default: null, nullable: true },
       { name: 'min', kind: 'numero', label: 'Mínimo', default: 0, nullable: true },
@@ -158,11 +161,25 @@ export const CATALOGO = {
     ],
   },
   simulation: {
-    familia: 'interactivo', nombre: 'Simulación', fase: 3, interactivo: true,
+    familia: 'interactivo', nombre: 'Simula el algoritmo', fase: 2, interactivo: true,
     props: [
+      ...INTERACTIVAS.map((p) => (p.name === 'prompt' ? { ...p, default: 'Ordena el array como lo haría el algoritmo: haz clic en dos celdas para intercambiarlas.' } : p)),
       { name: 'on', kind: 'ref', label: 'Array', default: null, refTipo: 'array' },
       { name: 'operations', kind: 'lista', label: 'Operaciones', default: ['swap'] },
-      { name: 'verifier', kind: 'texto', label: 'Verificador', default: 'bubble_sort' },
+      { name: 'verifier', kind: 'enum', options: ['bubble_sort', 'selection_sort', 'insertion_sort', 'expected_states'], default: 'bubble_sort', label: 'Algoritmo' },
+      { name: 'states', kind: 'lista', label: 'Estados válidos (expected_states)', default: [], ayuda: '[[3,1,2], [1,3,2], [1,2,3]]' },
+    ],
+  },
+  deck: {
+    familia: 'interactivo', nombre: 'Mazo de repaso', fase: 2, interactivo: true,
+    props: [
+      { name: 'cards', kind: 'lista', label: 'Tarjetas', default: [
+        { id: 'c1', front: '¿Qué números produce `range(3)`?', back: '`0, 1, 2`: el final no se incluye.', options: [{ id: 'a', text: '0, 1, 2', correct: true }, { id: 'b', text: '1, 2, 3' }, { id: 'c', text: '0, 1, 2, 3' }] },
+        { id: 'c2', front: '`len([4, 8, 15])` vale 3.', back: 'Cuenta elementos, no el último índice.', options: [{ id: 'v', text: 'Verdadero', correct: true }, { id: 'f', text: 'Falso' }] },
+        { id: 'c3', front: '¿Qué devuelve una función sin `return`?', back: '`None`' },
+      ], ayuda: '[{ "id", "front", "back", "options"?: [{ "id", "text", "correct"? }], "concept"? }]' },
+      { name: 'shuffle', kind: 'bool', label: 'Barajar', default: true },
+      { name: 'repeatFailed', kind: 'bool', label: 'Repetir las falladas al final', default: true },
     ],
   },
 };

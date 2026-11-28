@@ -29,7 +29,8 @@
           "id": "c1",
           "type": "code",
           "zone": "main",
-          "source": "for i in range(1, 4):\n    print(i)"
+          "source": "for i in range(1, 4):\n    print(i)",
+          "output": "k1"
         },
         {
           "id": "q1",
@@ -57,10 +58,35 @@
             }
           ],
           "correctFeedback": "¡Bien! range(1, 4) da 1, 2 y 3."
+        },
+        {
+          "id": "k1",
+          "type": "console",
+          "zone": "main",
+          "visible": false,
+          "lines": []
         }
       ],
       "steps": [],
-      "rules": []
+      "rules": [
+        {
+          "when": {
+            "event": "answer",
+            "object": "q1",
+            "if": "correct"
+          },
+          "do": [
+            {
+              "action": "show",
+              "object": "k1"
+            },
+            {
+              "action": "run",
+              "object": "c1"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

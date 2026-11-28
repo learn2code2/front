@@ -5,8 +5,9 @@ import { CATALOGO, FAMILIAS, LAYOUTS, FORMATO, propsDe, objetoNuevo, esInteracti
 import { validar } from '../schema/validar.js';
 import { estadoPantalla } from '../schema/estado.js';
 import { PLANTILLAS } from '../examples/index.js';
-import { montarIA } from './ia.js';
+import { montarChat } from './ia.js';
 import { campoEspecial, AVANZADAS } from './campos.js';
+import { ejecutarPython, entradasDe, soloEntradas, pasosDesdeTraza } from '../player/runner.js';
 
 const $ = (s) => document.querySelector(s);
 export function h(tag, attrs = {}, ...hijos) {
@@ -24,7 +25,7 @@ export function h(tag, attrs = {}, ...hijos) {
 }
 export const ICONOS = {
   title: 'H', text: '¶', note: '📌', image: '🖼', arrow: '➜', code: '⌨', variable: '𝑥', array: '▦', console: '▸_',
-  stack: '☰', trace_table: '▤', choice: '◉', blank: '▭', parsons: '⇅', find_bug: '🐞', flashcard: '🃏', control: '🎚', simulation: '⚙',
+  stack: '☰', trace_table: '▤', choice: '◉', blank: '▭', parsons: '⇅', find_bug: '🐞', flashcard: '🃏', control: '🎛', simulation: '⇄', deck: '🗂',
 };
 const uid = (p) => `${p}_${Math.random().toString(36).slice(2, 8)}`;
 const CLAVE = 'mvp-editor.datos';
@@ -34,14 +35,15 @@ async function cargarPlantilla(archivo) {
   return (await fetch(`../examples/${archivo}`)).json();
 }
 async function semilla() {
-  const docs = await Promise.all(PLANTILLAS.map((p) => cargarPlantilla(p.archivo)));
-  const art = (d) => ({ id: d.id, title: d.title, kind: d.kind, document: d });
+  const docs = Object.fromEntries(await Promise.all(PLANTILLAS.map(async (p) => [p.archivo.replace('.json', ''), await cargarPlantilla(p.archivo)])));
+  const art = (nombre) => { const d = docs[nombre]; return { id: d.id, title: d.title, kind: d.kind, document: d }; };
   return {
     subjects: [{
       id: 'sub_demo', title: 'Introducción a la programación', description: '', join_code: 'PRG-4K7',
       topics: [
-        { id: 'top_bucles', title: 'Bucles y acumuladores', artifacts: [docs[0], docs[2], docs[4]].map(art) },
-        { id: 'top_listas', title: 'Listas y range', artifacts: [docs[5], docs[3], docs[1]].map(art) },
+        { id: 'top_bucles', title: 'Bucles y acumuladores', artifacts: ['traza-acumulador', 'explorable-suma', 'traza-tabla', 'ordena-codigo', 'completa-ejecuta', 'completa-hueco'].map(art) },
+        { id: 'top_listas', title: 'Listas y range', artifacts: ['pregunta', 'encuentra-bug', 'simula-burbuja', 'flashcards'].map(art) },
+        { id: 'top_funciones', title: 'Funciones', artifacts: ['pila-funciones'].map(art) },
       ],
     }],
   };
@@ -64,7 +66,8 @@ let pi = 0; // pantalla
 let paso = 0; // 0 = estado inicial (modo grabación)
 let objSel = null;
 let modoLienzo = 'editor';
-let propuesta = null; // propuesta de la IA en vista previa: { doc, modo, tema, resumen, uso, errores }
+let propuesta = null; // propuesta de la IA en vista previa: { id, doc, modo, tema, resumen, uso, errores }
+let verPropiedades = (() => { try { return localStorage.getItem('aula-editor.props') === '1'; } catch { return false; } })();
 let ia = null;
 const historiales = new Map();
 
@@ -200,7 +203,7 @@ function pintarArbol() {
 }
 function renombrar(x) { const n = prompt('Nuevo nombre', x.title); if (n) { x.title = n; guardar(); refrescar(); } }
 function mover(lista, i, d) { const j = i + d; if (j < 0 || j >= lista.length) return; [lista[i], lista[j]] = [lista[j], lista[i]]; guardar(); refrescar(); }
-function seleccionarArt(id) { propuesta = null; artId = id; pi = 0; paso = 0; objSel = null; if (modoLienzo !== 'editor') alternarPrueba(); refrescar(); iniciarPlayer(); }
+function seleccionarArt(id) { descartarPropuesta(false); artId = id; pi = 0; paso = 0; objSel = null; if (modoLienzo !== 'editor') alternarPrueba(); refrescar(); iniciarPlayer(); }
 function duplicarArt(t, a) {
   const copia = structuredClone(a); copia.id = uid('art'); copia.document.id = copia.id; copia.title = copia.document.title = `${a.title} (copia)`;
   t.artifacts.splice(t.artifacts.indexOf(a) + 1, 0, copia); guardar(); seleccionarArt(copia.id);
@@ -240,8 +243,16 @@ function pintarPantallas() {
     ...docVisible().screens.map((s, i) => h('button', { class: `pest mini ${i === pi ? 'activa' : ''}`, onclick: () => { pi = i; paso = 0; objSel = null; refrescar(); } }, `Pantalla ${i + 1}`, h('span', { class: 'ayuda' }, ` · ${s.layout}`))),
     h('button', { class: 'mini', title: 'Añadir pantalla', onclick: () => ejecutar('add_screen', (d) => { d.screens.splice(pi + 1, 0, { id: idLibre(d, 's'), layout: 'simple', objects: [], steps: [], rules: [] }); pi++; paso = 0; }) }, '+ Pantalla'),
     modoLienzo === 'editor'
-      ? h('button', { class: 'btn-anadir', onclick: (e) => menuAnadir(e.currentTarget) }, '+ Añadir')
+      ? h('span', { class: 'acciones-lienzo' },
+        h('button', { class: `mini btn-props ${verPropiedades ? 'activa' : ''}`, title: 'Mostrar u ocultar las propiedades', onclick: alternarPropiedades }, '☰ Propiedades'),
+        h('button', { class: 'btn-anadir', onclick: (e) => menuAnadir(e.currentTarget) }, '+ Añadir'))
       : h('span', { class: 'aviso-prueba' }, 'Vista de alumno · abajo ves los eventos que recibe la plataforma'));
+}
+
+function alternarPropiedades() {
+  verPropiedades = !verPropiedades;
+  try { localStorage.setItem('aula-editor.props', verPropiedades ? '1' : '0'); } catch { /* */ }
+  pintarPantallas(); pintarInspector();
 }
 
 const DESCRIPCION = {
@@ -249,13 +260,15 @@ const DESCRIPCION = {
   variable: 'Caja con un valor', array: 'Lista de valores con índices', console: 'Salida del programa',
   choice: 'Pregunta con opciones', blank: 'Hueco que hay que completar', parsons: 'Ordenar líneas de código',
   find_bug: 'Señalar la línea con el error', flashcard: 'Tarjeta pregunta / respuesta',
+  deck: 'Repaso con tarjetas y opciones (tipo Vaia)', control: 'El alumno cambia los datos', simulation: 'Ejecutar un algoritmo a mano',
+  stack: 'Marcos de las funciones', trace_table: 'Valores de las variables paso a paso',
 };
 
 // Zona natural de cada tipo: código a la izquierda, estado a la derecha, el resto abajo.
 function zonaPorDefecto(tipo) {
   const zonas = LAYOUTS[pantalla().layout].zonas;
-  const pref = { code: 'left', variable: 'right', array: 'right', console: 'right', stack: 'right', trace_table: 'right' }[tipo] ?? 'bottom';
-  return zonas.includes(pref) ? pref : zonas[0];
+  const pref = { code: 'left', variable: 'right', array: 'right', console: 'right', stack: 'right', trace_table: 'right', deck: 'center' }[tipo] ?? 'bottom';
+  return zonas.includes(pref) ? pref : zonas.includes('bottom') && tipo !== 'deck' ? 'bottom' : zonas[0];
 }
 
 function menuAnadir(boton) {
@@ -294,40 +307,34 @@ function siguienteTrasSeleccion(zona) {
   return objs.slice(i + 1).find((o) => o.zone === zona)?.id ?? null;
 }
 
-// ---------- propuesta de la IA (vista previa en el lienzo) ----------
+// ---------- propuesta de la IA (vista previa en el lienzo; se decide en el chat) ----------
+let contadorPropuestas = 0;
 function mostrarPropuesta(p) {
-  propuesta = p;
+  if (propuesta) descartarPropuesta(false);
+  propuesta = { ...p, id: ++contadorPropuestas };
   if (p.modo === 'crear') { objSel = null; pi = 0; paso = 0; }
   refrescar();
   iniciarPlayer();
+  return propuesta.id;
 }
-function descartarPropuesta(repintar = true) {
+function descartarPropuesta(repintar = true, id = propuesta?.id) {
+  if (!propuesta || propuesta.id !== id) return;
+  ia?.propuestaResuelta(propuesta.id, 'descartada');
   propuesta = null;
   if (repintar) { refrescar(); iniciarPlayer(); }
 }
-function aceptarPropuesta() {
+function aceptarPropuesta(id = propuesta?.id) {
+  if (!propuesta || propuesta.id !== id) return;
   const p = propuesta;
   propuesta = null;
+  ia?.propuestaResuelta(p.id, 'aceptada');
   if (p.modo === 'editar') ejecutar('ai_edit', (d) => { Object.keys(d).forEach((k) => delete d[k]); Object.assign(d, p.doc, { id: doc().id }); });
   else anadirArtifact(p.tema, p.doc);
   iniciarPlayer();
 }
 function pintarPropuesta() {
-  const c = $('#propuesta');
   $('.centro').classList.toggle('previa', !!propuesta);
-  if (!propuesta) return c.replaceChildren();
-  const p = propuesta;
-  c.replaceChildren(h('div', { class: 'propuesta-flotante', role: 'dialog', 'aria-label': 'Propuesta de la IA' },
-    h('div', { class: 'prop-cab' }, h('span', { class: 'ia-chispa' }, '✦'),
-      h('strong', {}, p.modo === 'crear' ? `Nuevo artifact para «${p.tema.title}»` : 'Propuesta de la IA'),
-      h('span', { class: 'prop-prompt', title: p.prompt }, `«${p.prompt}»`)),
-    p.errores ? h('div', { class: 'prop-error' }, `⚠ Sigue con ${p.errores.length} error(es): ${p.errores[0]}`) : null,
-    h('ul', {}, p.resumen.map((x) => h('li', {}, x))),
-    h('div', { class: 'prop-pie' },
-      h('span', { class: 'uso' }, `${p.uso.llamadas} llamada(s) · ${p.uso.entrada + p.uso.salida} tokens`),
-      h('button', { class: 'mini', onclick: () => abrirModal('JSON propuesto', h('pre', {}, JSON.stringify(p.doc, null, 2))) }, 'JSON'),
-      h('button', { class: 'mini', onclick: () => descartarPropuesta() }, 'Descartar'),
-      h('button', { class: 'mini ia', onclick: aceptarPropuesta }, p.errores ? 'Aceptar igualmente' : p.modo === 'crear' ? 'Añadir al tema' : 'Aceptar'))));
+  $('#propuesta').replaceChildren(...(propuesta ? [h('div', { class: 'insignia-previa' }, '✦ Vista previa de la propuesta · decide en el chat')] : []));
 }
 
 // Coloca el objeto en la zona, justo antes de "antesDe" (o al final de esa zona).
@@ -356,16 +363,54 @@ function moverObjeto(id, zona, antesDe) {
 function anadirObjeto(tipo, zona, antesDe = null) {
   const codigo = pantalla().objects.find((o) => o.type === 'code');
   if (tipo === 'find_bug' && !codigo) return alert('Añade primero un objeto Código: el bug se señala en él.');
+  const arrays = pantalla().objects.filter((o) => o.type === 'array');
+  if (tipo === 'simulation' && !arrays.length) return alert('Añade primero un Array: la simulación se hace sobre él.');
   ejecutar('add_object', (d) => {
     const s = d.screens[pi];
-    const prefijo = { code: 'c', variable: 'v', array: 'a', console: 'k', choice: 'q', blank: 'b', parsons: 'p', find_bug: 'f', flashcard: 'fc', note: 'n', title: 'h', text: 'x' }[tipo] ?? tipo.slice(0, 2);
+    const prefijo = { code: 'c', variable: 'v', array: 'a', console: 'k', choice: 'q', blank: 'b', parsons: 'p', find_bug: 'f', flashcard: 'fc', note: 'n', title: 'h', text: 'x', deck: 'd', control: 'ctl', simulation: 'sim', stack: 'st', trace_table: 'tt' }[tipo] ?? tipo.slice(0, 2);
     const id = idLibre(d, prefijo);
     const o = objetoNuevo(tipo, id, zona);
     if (tipo === 'find_bug') { delete o.zone; o.in = codigo.id; }
+    if (tipo === 'simulation') o.on = arrays[0].id;
+    if (tipo === 'trace_table' && codigo?.bindings?.length) o.columns = codigo.bindings.map((b) => b.name);
+    if (tipo === 'control') {
+      // Apunta al primer array (o variable) enlazado al código y, al cambiar, vuelve a ejecutarlo.
+      const enlazado = (codigo?.bindings ?? []).map((b) => s.objects.find((x) => x.id === b.object)).find((x) => x && ['array', 'variable'].includes(x.type));
+      const objetivo = enlazado ?? s.objects.find((x) => ['array', 'variable'].includes(x.type));
+      if (objetivo) { o.target = objetivo.id; o.variant = objetivo.type === 'array' ? 'number_list' : 'slider'; o.label = `Cambia ${objetivo.name}:`; }
+      if (codigo) (s.rules ??= []).push({ when: { event: 'change', object: id }, do: [{ action: 'run', object: codigo.id }] });
+    }
     if (paso > 0) o.visible = false; // si se graba un paso, aparece en ese paso
     if (o.zone) colocar(s.objects, o, zona, antesDe); else s.objects.push(o);
     if (paso > 0) s.steps[paso - 1].changes.push({ object: id, property: 'visible', value: true });
     objSel = id;
+  });
+}
+
+// Ejecuta el código con Pyodide (sys.settrace) y escribe un paso por línea ejecutada.
+// Los valores salen de la ejecución, nunca de la IA (ARTIFACT_SPEC §4).
+async function generarPasos(boton) {
+  const s = pantalla();
+  const code = s.objects.find((o) => o.id === objSel && o.type === 'code') ?? s.objects.find((o) => o.type === 'code' && o.bindings?.length);
+  if (!code) return;
+  const antes = s.steps?.length ?? 0;
+  if (antes && !confirm(`Se sustituirán los ${antes} pasos de esta pantalla por los que salen de ejecutar el código. ¿Seguir?`)) return;
+  const texto = boton.textContent;
+  boton.disabled = true; boton.textContent = '⏳ Ejecutando Python…';
+  const inicial = new Map(s.objects.map((o) => [o.id, o]));
+  const r = await ejecutarPython(code.source, { entradas: soloEntradas(code, entradasDe(code, inicial)), nombres: (code.bindings ?? []).map((b) => b.name), trazar: true });
+  boton.disabled = false; boton.textContent = texto;
+  if (!r.ok) return alert(`No se pudo ejecutar: ${r.error}`);
+  if (!r.eventos.length) return alert(r.error ? `El código da un error: ${r.error}` : 'El código no ha ejecutado ninguna línea.');
+  ejecutar('generate_trace', (d) => {
+    const sc = d.screens[pi];
+    // Los objetos que van a cambiar empiezan vacíos: los rellena la traza.
+    for (const b of code.bindings ?? []) { const o = sc.objects.find((x) => x.id === b.object); if (o?.type === 'variable') o.value = null; }
+    const t = sc.objects.find((x) => x.type === 'trace_table'); if (t) t.rows = [];
+    const k = sc.objects.find((x) => x.id === code.output); if (k) k.lines = [];
+    sc.steps = pasosDesdeTraza(code, sc.objects, r, `${sc.id}_t`);
+    if (r.error) sc.steps.at(-1)?.changes.push(...(k ? [{ object: k.id, property: 'lines', value: [...(r.salida ? r.salida.trimEnd().split('\n') : []), `⚠ ${r.error}`] }] : []));
+    paso = 0;
   });
 }
 
@@ -383,7 +428,8 @@ function pintarTira() {
       st.splice(paso, 0, { id: idLibre(d, 't'), origin: 'manual', changes: [] });
       paso++;
     }) }, '+ Paso'),
-    h('button', { class: 'mini', disabled: true, title: 'Ejecuta el código con Pyodide y crea un paso por línea (fase 2)' }, '⟳ Generar pasos desde el código'),
+    h('button', { class: 'mini btn-generar', disabled: !s.objects.some((o) => o.type === 'code' && o.bindings?.length) || !!propuesta,
+      title: 'Ejecuta el código de verdad y crea un paso por línea, con los valores reales', onclick: (e) => generarPasos(e.currentTarget) }, '⟳ Generar pasos desde el código'),
     h('span', { class: `estado-grab ${paso > 0 ? 'rec' : ''}` }, paso > 0 ? `● Grabando el paso ${paso}: lo que cambies se guarda en este paso` : 'Editando el estado inicial'));
 }
 
@@ -437,13 +483,15 @@ function campo(prop, valor, alCambiar, { objetos = [], deshabilitado = false } =
 
 function pintarInspector() {
   const c = $('#inspector');
+  c.hidden = !verPropiedades || modoLienzo !== 'editor';
+  if (c.hidden) return;
   if (!doc()) return c.replaceChildren(h('p', { class: 'vacio' }, 'Nada seleccionado.'));
   if (modoLienzo !== 'editor') return c.replaceChildren(h('p', { class: 'vacio' }, 'Estás probando el artifact como alumno. Pulsa «◼ Volver al editor» para seguir editando.'));
   if (propuesta) return c.replaceChildren(h('p', { class: 'vacio' }, '✦ Estás viendo la propuesta de la IA en el lienzo. Puedes moverte por sus pasos; acéptala o descártala para seguir editando.'));
   const s = pantalla();
   const estado = estadoPantalla(s, paso);
   const o = objSel && s.objects.find((x) => x.id === objSel);
-  const partes = [];
+  const partes = [h('button', { class: 'cerrar-cajon', title: 'Ocultar propiedades', 'aria-label': 'Ocultar propiedades', onclick: alternarPropiedades }, '✕')];
   if (paso > 0) partes.push(h('div', { class: 'grabando-aviso' }, `● Grabando el paso ${paso}. Los cambios se guardan como cambios de este paso (no en el estado inicial).`));
 
   if (o) {
@@ -454,7 +502,7 @@ function pintarInspector() {
       h('h3', { class: 'cab-obj' }, h('span', { class: 'ico' }, ICONOS[o.type]), def.nombre, h('span', { class: 'tipo' }, o.id)),
       h('div', { class: 'botones' },
         h('button', { class: 'mini', onclick: () => { objSel = null; aPlayer({ type: 'select', object: null }); pintarInspector(); ia?.actualizar(); } }, '← Pantalla'),
-        h('button', { class: 'mini btn-ia', title: 'Pide a la IA cambios sobre este objeto', onclick: () => ia.abrir() }, '✦ Mejorar con IA'),
+        h('button', { class: 'mini btn-ia', title: 'Pide a la IA cambios sobre este objeto', onclick: () => ia.enfocar() }, '✦ Pedir a la IA'),
         h('button', { class: 'mini', disabled: paso > 0, onclick: () => ejecutar('duplicate_object', (d) => { const sc = d.screens[pi]; const copia = { ...structuredClone(o), id: idLibre(d, o.id.replace(/\d+$/, '')) }; sc.objects.splice(sc.objects.indexOf(sc.objects.find((x) => x.id === o.id)) + 1, 0, copia); objSel = copia.id; }) }, 'Duplicar'),
         h('button', { class: 'mini peligro', onclick: () => ejecutar('remove_object', (d) => borrarObjeto(d.screens[pi], o.id)) }, 'Borrar')),
       o.in != null ? null : campo({ name: 'zone', kind: 'enum', options: LAYOUTS[s.layout].zonas, label: 'Zona' }, o.zone, (v) => ejecutar('set_property', (d) => { d.screens[pi].objects.find((x) => x.id === o.id).zone = v; }), { deshabilitado: paso > 0 }),
@@ -650,11 +698,15 @@ addEventListener('keydown', (e) => {
   if (atajo({ key: e.key, ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey })) e.preventDefault();
 });
 
-ia = montarIA($('#ia-barra'), {
+ia = montarChat($('#chat'), {
   documento: doc,
-  seleccion: () => (objSel ? pantalla()?.objects.find((o) => o.id === objSel) ?? null : null),
+  artId: () => artId,
+  seleccion: () => (objSel && !propuesta ? pantalla()?.objects.find((o) => o.id === objSel) ?? null : null),
   temaActual: () => buscarArt(artId).tema ?? todosTemas()[0],
   mostrarPropuesta,
+  aceptar: (id) => aceptarPropuesta(id),
+  descartar: (id) => descartarPropuesta(true, id),
+  deseleccionar: () => { objSel = null; aPlayer({ type: 'select', object: null }); pintarInspector(); ia.actualizar(); },
   abrirModal,
   cerrarModal,
   h,

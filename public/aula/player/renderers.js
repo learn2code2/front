@@ -276,9 +276,36 @@ function comprobarChoice(o, ctx) {
 function comprobarHueco(o, ctx) {
   const v = (ctx.inter(o.id).valor ?? '').trim();
   if (!v) { ctx.inter(o.id).feedback = { tipo: 'pista', texto: 'Escribe algo en el hueco.' }; return ctx.rerender(); }
+  const code = o.in ? ctx.objetos().find((x) => x.id === o.in) : null;
+  if (o.check === 'run' && code?.tests?.length) return comprobarHuecoEjecutando(o, v, code, ctx);
   const ok = (o.accepted ?? []).some((a) => String(a).trim() === v);
   const k = (o.knownErrors ?? []).find((e) => String(e.answer).trim() === v);
   ctx.intento(o, { correct: ok, answer: v, misconception: ok ? null : k?.misconception ?? null, feedback: ok ? null : k?.feedback });
+}
+
+// check "run": vale cualquier respuesta con la que el programa pase todos los tests.
+async function comprobarHuecoEjecutando(o, v, code, ctx) {
+  const st = ctx.inter(o.id);
+  if (st.comprobando) return;
+  st.comprobando = true;
+  st.feedback = { tipo: 'pista', texto: 'Ejecutando los tests…' };
+  ctx.rerender();
+  const huecos = ctx.objetos().filter((x) => x.type === 'blank' && x.in === code.id);
+  const fuente = code.source.replace(/\{\{(\w+)\}\}/g, (_, id) => (id === o.id ? v : String(huecos.find((b) => b.id === id)?.accepted?.[0] ?? '')));
+  let fallo = null;
+  for (const t of code.tests) {
+    const entradas = Object.fromEntries((t.inputs ?? []).map((x) => [x.name, x.value]));
+    const r = await ctx.python(fuente, { entradas });
+    const salida = (r.salida ?? '').trim();
+    if (!r.ok || r.error || salida !== String(t.expected).trim()) { fallo = { t, salida, error: r.error ?? (r.ok ? null : r.error) }; break; }
+  }
+  st.comprobando = false;
+  const k = (o.knownErrors ?? []).find((e) => String(e.answer).trim() === v);
+  const datos = (t) => (t.inputs ?? []).map((x) => `${x.name} = ${JSON.stringify(x.value)}`).join(', ');
+  ctx.intento(o, {
+    correct: !fallo, answer: v, misconception: fallo ? k?.misconception ?? null : null,
+    feedback: !fallo ? null : k?.feedback ?? (fallo.error ? `Al ejecutarlo da un error: ${fallo.error}` : `Con ${datos(fallo.t) || 'esos datos'} imprime «${fallo.salida || '(nada)'}» y debería imprimir «${fallo.t.expected}».`),
+  });
 }
 
 function comprobarBug(o, ctx) {

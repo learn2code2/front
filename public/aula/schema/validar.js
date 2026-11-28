@@ -105,6 +105,31 @@ export function validar(doc) {
         else if (o.bugLine < 1 || o.bugLine > porId.get(o.in).source.split('\n').length) err.push(`${ro}.bugLine: ${o.bugLine} está fuera del código`);
       }
       if (o.type === 'flashcard' && (!o.front || !o.back)) err.push(`${ro}: necesita anverso y reverso`);
+      if (o.type === 'deck') {
+        const cartas = o.cards ?? [];
+        if (!cartas.length) err.push(`${ro}: el mazo no tiene tarjetas`);
+        const ids = cartas.map((c) => c?.id);
+        if (ids.some((x) => !x) || new Set(ids).size !== ids.length) err.push(`${ro}: cada tarjeta necesita un id único`);
+        cartas.forEach((c, i) => {
+          if (!c?.front) err.push(`${ro}.cards[${i}]: falta la pregunta (front)`);
+          if (c?.options?.length) {
+            if (c.options.length < 2) err.push(`${ro}.cards[${i}]: con opciones, al menos 2`);
+            if (!c.options.some((x) => x?.correct)) err.push(`${ro}.cards[${i}]: ninguna opción es correcta`);
+            c.options.forEach((x, j) => misc(x?.misconception, `${ro}.cards[${i}].options[${j}]`));
+          } else if (!c?.back) err.push(`${ro}.cards[${i}]: sin opciones necesita respuesta (back)`);
+        });
+      }
+      if (o.type === 'control' && o.target != null) {
+        const t = porId.get(o.target);
+        if (!t) err.push(`${ro}.target: "${o.target}" no existe`);
+        else if (o.variant === 'number_list' && t.type !== 'array') err.push(`${ro}: number_list necesita un array como objetivo`);
+        else if (['slider', 'number', 'text'].includes(o.variant) && t.type !== 'variable') err.push(`${ro}: ${o.variant} necesita una variable como objetivo`);
+      }
+      if (o.type === 'simulation') {
+        if (!ref(o.on, 'array')) err.push(`${ro}.on: "${o.on}" no es un array de la pantalla`);
+        if (o.verifier === 'expected_states' && !(o.states ?? []).length) err.push(`${ro}: expected_states necesita la lista de estados`);
+      }
+      if (o.type === 'trace_table' && (o.rows ?? []).some((f) => !Array.isArray(f))) err.push(`${ro}.rows: cada fila es una lista`);
     }
 
     // pasos

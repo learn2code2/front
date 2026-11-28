@@ -4,6 +4,8 @@ import { LAYOUTS, esInteractivo } from '../schema/catalogo.js';
 import { estadoPantalla } from '../schema/estado.js';
 import { validar } from '../schema/validar.js';
 import { h, renderizar, RENDERERS } from './renderers.js';
+import './renderers-extra.js';
+import { ejecutarPython, entradasDe, soloEntradas, precargar } from './runner.js';
 
 const app = document.getElementById('app');
 
@@ -26,6 +28,7 @@ let editando = null; // modo editor: { id, campo } en edición en el lienzo
 let anterior = null; // estado pintado antes (para animar lo que cambia)
 let errores = [];
 let animar = null; // { id, clase } a aplicar tras el siguiente pintado
+let ejecutando = 0; // ejecuciones de Python en curso
 let auto = null; // temporizador de reproducción automática
 let silencio = (() => { try { return localStorage.getItem('player.silencio') === '1'; } catch { return false; } })();
 
@@ -39,8 +42,9 @@ addEventListener('message', (e) => {
     modo = m.mode ?? 'student';
     cargar(m.artifact);
     reiniciar();
+    if (modo !== 'editor' && usaPython(doc)) precargar();
     if (m.resume) irA(m.resume.screen, m.resume.step, false);
-    entrarPantalla(false);
+    entrarPantalla();
     pintar();
   } else if (m.type === 'update') {
     cargar(m.artifact);
@@ -57,6 +61,40 @@ addEventListener('message', (e) => {
     pintar();
   }
 });
+
+function usaPython(d) {
+  return d.screens.some((s) => (s.rules ?? []).some((r) => r.do?.some((a) => a.action === 'run'))
+    || s.objects.some((o) => o.type === 'control' || (o.type === 'blank' && o.check === 'run')));
+}
+
+// Ejecuta un objeto code con los valores actuales de sus enlaces y vuelca el resultado
+// en las variables, arrays y consola enlazados (acción "run").
+async function ejecutarCodigo(id) {
+  const s = pantalla();
+  const estado = estadoPantalla(s, paso, extra);
+  const code = estado.get(id);
+  if (code?.type !== 'code') return;
+  ejecutando++; pintar();
+  const nombres = (code.bindings ?? []).map((b) => b.name);
+  const r = await ejecutarPython(code.source, { entradas: soloEntradas(code, entradasDe(code, estado)), nombres });
+  ejecutando--;
+  if (s !== pantalla()) return pintar();
+  if (!r.ok) {
+    if (code.output) extra.push({ object: code.output, property: 'lines', value: [`⚠ ${r.error}`] });
+    return pintar();
+  }
+  for (const b of code.bindings ?? []) {
+    const o = estado.get(b.object);
+    if (!(b.name in r.final) || !o) continue;
+    if (o.type === 'variable') extra.push({ object: o.id, property: 'value', value: r.final[b.name] });
+    if (o.type === 'array' && Array.isArray(r.final[b.name])) extra.push({ object: o.id, property: 'values', value: r.final[b.name] });
+  }
+  if (code.output) {
+    const lineas = r.salida.replace(/\n$/, '').split('\n').filter((l, i, a) => l || i < a.length - 1);
+    extra.push({ object: code.output, property: 'lines', value: r.error ? [...lineas, `⚠ ${r.error}`] : lineas });
+  }
+  pintar();
+}
 
 function cargar(artifact) {
   doc = artifact;
@@ -209,6 +247,18 @@ function sonar(tipo) {
 
 // ---------- checker ----------
 const ctxBase = {
+  python: ejecutarPython,
+  ejecutando: () => ejecutando > 0,
+  sonar,
+  aplicar(cambios) { extra.push(...cambios); pintar(); },
+  controlar(o, valor) {
+    const objetivo = estadoPantalla(pantalla(), paso, extra).get(o.target);
+    if (objetivo) extra.push({ object: o.target, property: objetivo.type === 'array' ? 'values' : 'value', value: valor });
+    emitir('attempt', { object: o.id, correct: true, answer: valor, misconception: null });
+    eventoRegla('change', { object: o.id });
+    pintar();
+  },
+  pulsar(o) { eventoRegla('press', { object: o.id }); pintar(); },
   inter: (id) => (inter[id] ??= {}),
   rerender: () => pintar(),
   emitir,
@@ -272,7 +322,8 @@ function accion(a) {
     case 'next': setTimeout(siguiente); break;
     case 'give_hint': darPista(); break;
     case 'complete': completado = false; finalizar('end'); break;
-    default: console.warn(`[player] la acción "${a.action}" llega en la fase 2 (ejecución de código)`);
+    case 'run': ejecutarCodigo(id); break;
+    default: console.warn(`[player] la acción "${a.action}" aún no está implementada`);
   }
 }
 
@@ -395,7 +446,7 @@ function barra() {
   const total = pasos().length;
   const espera = bloqueado();
   const texto = espera ? '¡Tu turno! Responde para continuar.'
-    : p?.narration ?? (paso === 0 && total ? '¡Hola! Pulsa «Siguiente» y vamos paso a paso.' : completado ? '¡Lo has conseguido! 🎉' : total && paso === total ? 'Fin de la animación. ¿Seguimos?' : '¿Listo? Cuando termines, pulsa «Siguiente».');
+    : p?.narration ?? (paso === 0 && total ? '¡Hola! Pulsa «Siguiente» y vamos paso a paso.' : completado ? '¡Lo has conseguido! 🎉' : total && paso === total ? 'Fin de la animación. ¿Seguimos?' : alFinal() ? 'Cuando acabes, pulsa «Terminar».' : '¿Listo? Cuando termines, pulsa «Siguiente».');
   return h('nav', { class: 'barra' },
     h('button', { class: 'sec siempre', title: 'Anterior (←)', disabled: paso === 0 && pi === 0, onclick: atras }, '◀'),
     h('div', { class: 'guia-loro' }, h('span', { class: 'loro', 'aria-hidden': 'true' }, '🦜'), h('div', { class: `bocadillo ${espera ? 'espera' : ''}`, key: `${pi}-${paso}` }, texto)),
@@ -415,7 +466,7 @@ function pantallaFin() {
       h('h2', {}, frase),
       h('div', { class: 'datos' }, `⭐ ${xp} XP · ${intentos} intento${intentos === 1 ? '' : 's'} · ${nivelPista} pista${nivelPista === 1 ? '' : 's'} · ${Math.floor(seg / 60)}:${String(seg % 60).padStart(2, '0')}`),
       h('div', { class: 'acciones', style: { justifyContent: 'center' } },
-        h('button', { class: 'sec siempre', onclick: () => { reiniciar(); entrarPantalla(false); pintar(); } }, '↻ Repetir'),
+        h('button', { class: 'sec siempre', onclick: () => { reiniciar(); entrarPantalla(); pintar(); } }, '↻ Repetir'),
         h('button', { class: 'siempre', onclick: () => { verFin = false; pintar(); } }, 'Cerrar'))));
 }
 
@@ -493,7 +544,7 @@ addEventListener('keydown', (e) => {
   if (!doc || e.ctrlKey || e.metaKey || e.altKey) return;
   if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
   if (verFin) { if (e.key === 'Enter' || e.key === 'Escape') { verFin = false; pintar(); } return; }
-  const choice = app.querySelector('.o-choice:not(.resuelta)');
+  const choice = app.querySelector('.o-choice:not(.resuelta), .deck-opciones:not(.respondida)');
   const k = e.key.toLowerCase();
   if (choice) {
     const opciones = [...choice.querySelectorAll('.opcion')];
@@ -503,6 +554,7 @@ addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && boton && !boton.disabled) { e.preventDefault(); boton.click(); return; }
   }
   if (e.key === ' ') { const g = app.querySelector('button.girar'); if (g) { e.preventDefault(); g.click(); return; } }
+  if (e.key === 'Enter') { const sig = app.querySelector('.deck-siguiente'); if (sig) { e.preventDefault(); sig.click(); return; } }
   if (e.key === 'ArrowRight' || (e.key === 'Enter' && !choice)) { e.preventDefault(); pararAuto(); siguiente(); }
   if (e.key === 'ArrowLeft') { e.preventDefault(); atras(); }
 });

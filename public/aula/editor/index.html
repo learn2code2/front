@@ -11,7 +11,7 @@
 <body>
   <header class="cab">
     <strong>Editor de contenidos</strong>
-    <div class="ia-barra" id="ia-barra"></div>
+    <span class="sep"></span>
     <button id="deshacer" class="mini" title="Deshacer (Ctrl+Z)">↶</button>
     <button id="rehacer" class="mini" title="Rehacer (Ctrl+Shift+Z)">↷</button>
     <span id="validez" class="validez"></span>
@@ -24,14 +24,12 @@
 
   <main class="centro">
     <div class="barra-pantallas" id="pantallas"></div>
-    <div class="lienzo-marco"><iframe id="lienzo" src="../player/player.html" sandbox="allow-scripts allow-same-origin" title="Lienzo"></iframe><div id="propuesta"></div></div>
+    <div class="lienzo-marco"><iframe id="lienzo" src="../player/player.html" sandbox="allow-scripts allow-same-origin" title="Lienzo"></iframe><div id="propuesta"></div><section class="inspector" id="inspector" hidden></section></div>
     <div class="tira" id="tira"></div>
     <div class="eventos" id="eventos" hidden></div>
   </main>
 
-  <aside class="lateral">
-    <section class="inspector" id="inspector"></section>
-  </aside>
+  <aside class="lateral chat" id="chat"></aside>
 
   <dialog id="modal"><div class="modal-cab"><h2 id="modal-titulo"></h2><button class="mini" onclick="this.closest('dialog').close()">✕</button></div><div id="modal-cuerpo"></div></dialog>
   <script type="module" src="editor.js"></script>

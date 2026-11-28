@@ -4,7 +4,7 @@
 import { h } from './editor.js';
 
 // Propiedades que solo se ven en "Avanzado" (JSON).
-export const AVANZADAS = new Set(['tests', 'frames', 'columns', 'rows', 'operations']);
+export const AVANZADAS = new Set(['tests', 'frames', 'rows', 'operations', 'states']);
 
 // Lista de filas editables: [{ key, label, kind: text|number|check|select, options, ancho }]
 function filas({ valor, columnas, nueva, alCambiar, textoAnadir = '+ Añadir', unicoCheck = null }) {
@@ -37,6 +37,33 @@ function filas({ valor, columnas, nueva, alCambiar, textoAnadir = '+ Añadir', u
         columnas.map((col) => control(col, fila)),
         h('button', { class: 'mini quitar', title: 'Quitar', onclick: (e) => { e.preventDefault(); lista.splice(i, 1); emitir(); pintar(); } }, '✕'))),
       h('button', { class: 'mini anadir-fila', onclick: (e) => { e.preventDefault(); lista.push(nueva(lista)); emitir(); pintar(); } }, textoAnadir));
+  }
+  pintar();
+  return cont;
+}
+
+// Editor de las tarjetas de un mazo: pregunta, respuesta y (opcional) opciones.
+function editorTarjetas(valor, alCambiar) {
+  let cartas = structuredClone(valor ?? []);
+  const cont = h('div', { class: 'tarjetas-ed' });
+  const emitir = () => alCambiar(structuredClone(cartas));
+  const area = (texto, ph, al) => { const t = h('textarea', { rows: 2, placeholder: ph, oninput: () => al(t.value) }); t.value = texto ?? ''; return t; };
+  function pintar() {
+    cont.replaceChildren(...cartas.map((c, i) => h('div', { class: 'tarjeta-ed' },
+      h('div', { class: 'tarjeta-ed-cab' }, h('b', {}, `Tarjeta ${i + 1}`), h('span', { class: 'sep' }),
+        h('button', { class: 'mini', title: 'Subir', disabled: i === 0, onclick: (e) => { e.preventDefault(); [cartas[i - 1], cartas[i]] = [cartas[i], cartas[i - 1]]; emitir(); pintar(); } }, '↑'),
+        h('button', { class: 'mini quitar', title: 'Quitar tarjeta', onclick: (e) => { e.preventDefault(); cartas.splice(i, 1); emitir(); pintar(); } }, '✕')),
+      area(c.front, 'Pregunta', (v) => { c.front = v; emitir(); }),
+      area(c.back, c.options?.length ? 'Explicación (se ve al responder)' : 'Respuesta', (v) => { if (v) c.back = v; else delete c.back; emitir(); }),
+      c.options?.length
+        ? h('div', {}, filas({ valor: c.options, unicoCheck: 'correct', textoAnadir: '+ Opción',
+          columnas: [{ key: 'correct', kind: 'check', label: 'Correcta', icono: '✓' }, { key: 'text', label: 'Opción' }, { ...MISC, ancho: '40%', desactivar: (f) => !!f.correct }],
+          nueva: (l) => ({ id: letraLibre(l), text: '' }), alCambiar: (ops) => { c.options = ops; emitir(); } }),
+        h('button', { class: 'mini enlace', onclick: (e) => { e.preventDefault(); delete c.options; emitir(); pintar(); } }, 'Quitar opciones (girar y autoevaluar)'))
+        : h('div', { class: 'botones' },
+          h('button', { class: 'mini', onclick: (e) => { e.preventDefault(); c.options = [{ id: 'a', text: '', correct: true }, { id: 'b', text: '' }, { id: 'c', text: '' }]; emitir(); pintar(); } }, '+ Con opciones'),
+          h('button', { class: 'mini', onclick: (e) => { e.preventDefault(); c.options = [{ id: 'v', text: 'Verdadero', correct: true }, { id: 'f', text: 'Falso' }]; emitir(); pintar(); } }, '+ Verdadero / falso')))),
+    h('button', { class: 'mini anadir-fila', onclick: (e) => { e.preventDefault(); cartas.push({ id: siguienteId(cartas, 'c'), front: '', back: '' }); emitir(); pintar(); } }, '+ Tarjeta'));
   }
   pintar();
   return cont;
@@ -141,6 +168,12 @@ export function campoEspecial(o, p, valor, alCambiar, { objetos, cambiarVarias }
         columnas: [{ key: 'name', label: 'Variable en el código', mono: true }, { key: 'object', label: 'Objeto', kind: 'select', options: objetos.filter((x) => ['variable', 'array', 'stack'].includes(x.type)).map((x) => x.id) }],
         nueva: () => ({ name: '', object: '' }),
       }), 'Al ejecutar o generar pasos, estos objetos se actualizan solos.');
+    case 'trace_table.columns': {
+      const inp = h('input', { class: 'mono', value: (valor ?? []).join(', '), oninput: (e) => alCambiar(e.target.value.split(',').map((x) => x.trim()).filter(Boolean)) });
+      return etiqueta('Columnas (variables, separadas por comas)', inp, 'Al «Generar pasos desde el código» la tabla se rellena sola.');
+    }
+    case 'deck.cards':
+      return etiqueta('Tarjetas', editorTarjetas(valor, alCambiar), 'Con opciones, el alumno elige; sin opciones, gira la tarjeta y se autoevalúa.');
     case 'variable.value': {
       const inp = h('input', { class: 'mono', value: mostrarLibre(valor), placeholder: 'vacío', oninput: (e) => alCambiar(valorLibre(e.target.value)) });
       return etiqueta('Valor', inp, 'Números y listas tal cual (5, [1, 2]); cualquier otra cosa se guarda como texto.');
