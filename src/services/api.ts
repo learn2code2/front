@@ -26,7 +26,7 @@ export const api = {
     }
   },
   saveAvatar(avatar: Avatar) {
-    localStorage.setItem(avatarKey, JSON.stringify(avatar))
+    localStorage.setItem(avatarKey, JSON.stringify(parseAvatar(avatar)))
   },
   complete(world: World, roomId: string) {
     const completed = progress(world.id)

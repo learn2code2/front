@@ -26,7 +26,7 @@ button:not(:disabled), summary { cursor: pointer }
 a { text-decoration: none; color: inherit }
 button:disabled { opacity: .5; cursor: not-allowed }
 :focus-visible { outline: 2px solid #1c6b92; outline-offset: 3px }
-.panel :focus-visible, .map-scene :focus-visible, .wardrobe-dialog :focus-visible { outline-color: #a7ddeb }
+.panel :focus-visible, .map-scene :focus-visible { outline-color: #a7ddeb }
 ::selection { color: var(--ink); background: var(--gold) }
 p { color: var(--muted); line-height: 1.55 }
 code, pre, kbd { font-family: var(--mono) }
@@ -217,37 +217,6 @@ input[type=radio] { accent-color: var(--gold); margin: 0 }
 .success { border-left-color: #98b89f; background: #344544; color: #d3ead5 }
 .empty-page .button { margin-top: 20px }
 
-.wardrobe-trigger { display: flex; flex: none; align-items: center; gap: 6px; padding: 1px 10px 1px 2px;
-  color: #233a3d; background: #dce2d2; border: 1px solid #98ada2; text-align: left }
-.wardrobe-trigger:hover { background: #ccdcca }
-.wardrobe-trigger canvas { width: 33px }
-.wardrobe-trigger strong, .wardrobe-trigger small { display: block }
-.wardrobe-trigger strong { font: 680 14px var(--heading) }
-.wardrobe-trigger small { color: #485e58; font: 9px var(--mono) }
-.wardrobe-dialog { position: fixed; inset: 0; margin: auto; width: min(calc(100% - 28px), 620px); max-height: calc(100% - 28px);
-  color: var(--paper); background: #243840; border: 3px solid #89aaa0; box-shadow: 6px 6px #14242b; overflow: auto }
-.wardrobe-dialog::backdrop { background: #14242bd4 }
-.wardrobe-top, .wardrobe-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 14px 17px }
-.wardrobe-top { border-bottom: 1px solid #50686a }
-.wardrobe-top h2 { font: 680 29px var(--heading); margin-top: 3px }
-.dialog-close { display: grid; place-items: center; background: #334c53; border: 1px solid #728b89; width: 31px; height: 31px; font-size: 19px; line-height: 1 }
-.wardrobe-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.28fr); gap: 16px; padding: 17px }
-.wardrobe-preview { display: grid; align-content: start; border: 1px solid #668580; background: #2e4a54 }
-.wardrobe-preview canvas { background: #34555e }
-.wardrobe-preview .button { border-width: 1px 0 0; margin-top: auto }
-.wardrobe-options { display: grid; gap: 14px }
-.wardrobe-options fieldset { min-width: 0 }
-.wardrobe-options legend { margin-bottom: 6px; font: 650 14px var(--heading) }
-.swatches { display: flex; gap: 7px; flex-wrap: wrap }
-.swatch { cursor: pointer; position: relative; display: inline-flex; align-items: center; gap: 4px; font-size: 11px }
-.swatch input { position: absolute; opacity: 0; inset: 0; width: 100%; cursor: pointer }
-.swatch i { display: block; width: 26px; height: 26px; border: 2px solid #13242b; box-shadow: inset -2px -2px #1118 }
-.swatch input:checked + i { outline: 2px solid var(--signal); outline-offset: 1px }
-.swatch input:focus-visible + i { outline: 2px dashed #c1ebff; outline-offset: 2px }
-.swatch span { color: var(--paper); padding-right: 4px }
-.wardrobe-actions { border-top: 1px solid #50686a }
-.wardrobe-dialog > .error { margin-inline: 17px; width: auto }
-
 @media (max-width: 800px) {
   .room-grid { grid-template-columns: 1fr; gap: 15px }
   .room-grid:has(.memory-slot) .room-scene { position: sticky; z-index: 1; top: 0 }
@@ -279,8 +248,4 @@ input[type=radio] { accent-color: var(--gold); margin: 0 }
   .island-board section { gap: 4px; align-items: start }
   .island-board h2 { font-size: 12px }
   .island-number { font-size: 9px; padding: 4px }
-  .wardrobe-grid { grid-template-columns: 1fr; gap: 10px; padding: 12px }
-  .wardrobe-preview { max-width: 165px; width: 100%; justify-self: center }
-  .wardrobe-options { gap: 9px }
-  .wardrobe-top, .wardrobe-actions { padding: 10px 13px }
 }
