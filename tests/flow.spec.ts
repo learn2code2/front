@@ -1,0 +1,206 @@
+import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { demoWorld, expected } from '../src/game/worlds.ts'
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const radio = (page: Page, name: string) => page.getByRole('radio', { name, exact: true })
+const mapLink = (page: Page) => page.getByRole('link', { name: 'Volver al mapa' })
+const enter = (page: Page) => page.getByRole('link', { name: 'Entrar a la sala' })
+const map = (page: Page) => page.getByRole('region', { name: 'Mapa de exploración' })
+
+async function moveAndEnter(page: Page, direction: string, id: string) {
+  await map(page).press(direction)
+  await expect(page.getByText(`PUESTO ${id}`, { exact: true })).toBeVisible()
+  await enter(page).click()
+}
+
+async function capture(page: Page, name: string) {
+  if (!process.env.CAPTURAS_WEB) return
+  await page.evaluate(() => document.fonts.ready)
+  await page.screenshot({ path: `capturas/web-${name}.png`, fullPage: true })
+}
+
+async function primm(page: Page, answer: string) {
+  await radio(page, answer).check()
+  await button(page, 'Guardar predicción').click()
+  await button(page, 'Paso a paso').click()
+  await expect(page.locator('.active-line')).toBeVisible()
+  await button(page, 'Ejecutar todo').click()
+  await button(page, 'Ir a investigar').click()
+  await button(page, 'Cofre i').click()
+  await button(page, 'Cofre total').click()
+  await button(page, 'Ir a modificar').click()
+}
+
+async function dragLine(page: Page, from: number, to: number) {
+  const handles = page.getByRole('button', { name: 'Arrastrar línea' })
+  const source = (await handles.nth(from).boundingBox())!
+  const target = (await handles.nth(to).boundingBox())!
+  await page.mouse.move(source.x + source.width / 2, source.y + source.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 12 })
+  await page.mouse.up()
+}
+
+async function buildBridge(page: Page, values: number[], withDrag: boolean) {
+  await expect(button(page, 'Comprobar')).toBeDisabled()
+  for (const [index, value] of [...values].reverse().entries()) {
+    const cube = button(page, `Cubo ${value}`)
+    const slot = button(page, `Casilla ${index}: vacía`)
+    if (withDrag && index === 0) {
+      const start = (await cube.boundingBox())!
+      const target = (await slot.boundingBox())!
+      await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 14 })
+      await page.mouse.up()
+      await expect(button(page, `Casilla ${index}: ${value}`)).toBeVisible()
+    } else {
+      await expect(async () => {
+        if (await cube.getAttribute('aria-pressed') !== 'true') await cube.click()
+        expect(await cube.getAttribute('aria-pressed')).toBe('true')
+      }).toPass({ timeout: 2500, intervals: [100] })
+      await slot.click()
+      await expect(button(page, `Casilla ${index}: ${value}`)).toBeVisible()
+    }
+  }
+}
+
+test('exploración, PRIMM, retos de código, puente y tres islas', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Islas de la memoria' })).toBeVisible()
+  await capture(page, 'mapa')
+  await page.keyboard.down('d')
+  await page.keyboard.down('d')
+  await page.keyboard.up('d')
+  await expect(page.getByText('PUESTO 1-2', { exact: true })).toBeVisible()
+  await expect(page.locator('.navigation-note')).toBeEmpty()
+  await expect(enter(page)).toHaveAttribute('href', '/play/mundo-1/1-2')
+  await page.keyboard.press('s')
+  await expect(page.getByText('PUESTO 1-3', { exact: true })).toBeVisible()
+  await expect(page.getByText('Completa la teoría y el taller para abrir el faro.')).toBeVisible()
+  await page.keyboard.press('s')
+  await expect(page.getByRole('status')).toContainText('Paso a 2-3 cerrado')
+  await page.goto('/play/mundo-1/2-1')
+  await expect(page.getByRole('heading', { name: 'Sala bloqueada' })).toBeVisible()
+
+  await page.goto('/')
+  await map(page).press('Enter')
+  await expect(page).toHaveURL(/\/play\/mundo-1\/1-1$/, { timeout: 5000 })
+  await button(page, 'Mover a la izquierda').click()
+  await expect(page.getByText('IndexOutOfBounds')).toBeVisible()
+  await button(page, 'Volver al array').click()
+  await capture(page, 'sala')
+
+  for (const { id, rooms: [theory] } of demoWorld.islands) {
+    const answer = String(expected(theory.concept, theory.values))
+    await primm(page, answer)
+    await radio(page, '<').check()
+    await button(page, 'Comprobar').click()
+    await mapLink(page).click()
+    await moveAndEnter(page, id === 1 ? 'ArrowRight' : 'ArrowDown', `${id}-2`)
+
+    await primm(page, answer)
+    await buildBridge(page, theory.values, id === 1)
+    if (id === 1) await capture(page, 'taller')
+    await button(page, 'Comprobar').click()
+    const lines = page.locator('.block-list li code')
+    if (id === 1) {
+      await dragLine(page, 1, 0)
+      await expect(lines.first()).toHaveText('let total = 0;')
+      await dragLine(page, 3, 1)
+    } else {
+      await button(page, 'Subir línea: let total = 0;').press('Enter')
+      await expect(lines.first()).toHaveText('let total = 0;')
+      const moveLoop = button(page, 'Subir línea: for (let i = 0; i < datos.length; i++) {')
+      await moveLoop.press('Enter')
+      await expect(lines.nth(2)).toContainText('for (let i')
+      await moveLoop.press('Enter')
+    }
+    await expect(lines).toHaveText(theory.code.split('\n').map((line) => line.trim()))
+    await button(page, 'Comprobar').click()
+    await radio(page, '<').check()
+    await button(page, 'Comprobar').click()
+    await page.getByLabel('Tu código').fill(theory.code)
+    await button(page, 'Comprobar').click()
+    await mapLink(page).click()
+    await moveAndEnter(page, id === 1 ? 'ArrowDown' : 'ArrowRight', `${id}-3`)
+
+    await expect(button(page, 'Cofre total')).toHaveCount(0)
+    await page.getByLabel('Tu código').fill(`let total = ${answer};`)
+    await button(page, 'Entregar examen').click()
+    await expect(page.getByRole('alert')).toContainText('no supera todas las pruebas')
+    await page.getByLabel('Tu código').fill(theory.code)
+    await button(page, 'Entregar examen').click()
+    if (id < demoWorld.islands.length) {
+      await mapLink(page).click()
+      if (id === 1) {
+        await map(page).press('ArrowDown')
+        await expect(page.getByText('PUESTO 2-3', { exact: true })).toBeVisible()
+        await moveAndEnter(page, 'ArrowLeft', '2-1')
+      } else {
+        await moveAndEnter(page, 'ArrowRight', '3-1')
+      }
+    }
+  }
+  await page.getByRole('link', { name: 'Volver al mapa' }).click()
+  await expect(page.getByText('Expedición completada')).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('9/9 salas')).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test('el mapa y la sala caben en móvil y se pueden usar sin teclado', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/play/mundo-1')
+  await expect(page.getByRole('heading', { name: 'Islas de la memoria' })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await button(page, 'Derecha: ir a 1-2').click()
+  await expect(page.getByText('PUESTO 1-2', { exact: true })).toBeVisible()
+  await button(page, 'Izquierda: ir a 1-1').click()
+  await enter(page).click()
+  await expect(page.getByRole('heading', { name: 'La sala es la memoria', level: 1 })).toBeVisible()
+  await button(page, 'Mover a la derecha').click()
+  await expect(page.getByRole('img', { name: /Posición del personaje: 1/ })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+
+  await primm(page, '15')
+  await radio(page, '<').check()
+  await button(page, 'Comprobar').click()
+  await mapLink(page).click()
+  await button(page, 'Derecha: ir a 1-2').click()
+  await enter(page).click()
+  await primm(page, '15')
+  await buildBridge(page, demoWorld.islands[0].rooms[0].values, false)
+  await button(page, 'Comprobar').click()
+  await expect(page.locator('.block-list li')).toHaveCount(4)
+})
+
+test('vestuario personalizable, combinaciones aleatorias y persistencia', async ({ page }) => {
+  await page.goto('/')
+  await expect(page).toHaveTitle(/Code2Escape/)
+  await button(page, 'Editar personaje').click()
+  const dialog = page.getByRole('dialog', { name: 'Vestuario' })
+  const preview = dialog.getByRole('img', { name: /^Vista previa:/ })
+  const initial = await preview.getAttribute('aria-label')
+  await button(page, 'Al azar').click()
+  await expect(preview).not.toHaveAttribute('aria-label', initial!)
+  await radio(page, 'Órbita').check()
+  await radio(page, 'Ébano').check()
+  await radio(page, 'Ceniza').check()
+  await expect(preview).toHaveAttribute('aria-label', 'Vista previa: Órbita · Ébano · Ceniza')
+  await capture(page, 'vestuario')
+  await button(page, 'Guardar personaje').click()
+  await expect(dialog).not.toBeVisible()
+  await enter(page).click()
+  await button(page, 'Editar personaje').click()
+  await expect(radio(page, 'Órbita')).toBeChecked()
+  await expect(radio(page, 'Ébano')).toBeChecked()
+  await expect(radio(page, 'Ceniza')).toBeChecked()
+  await radio(page, 'Rescate').check()
+  await page.keyboard.press('Escape')
+  await button(page, 'Editar personaje').click()
+  await expect(radio(page, 'Órbita')).toBeChecked()
+})

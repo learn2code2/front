@@ -1,12 +1,15 @@
-export type Concept = 'sum' | 'count'
+export type Concept = 'sum' | 'count' | 'even'
 export type RoomKind = 'theory' | 'practice' | 'exam'
 export type Puzzle =
   | { type: 'quiz'; prompt: string; options: string[]; answer: number }
   | { type: 'blocks'; prompt: string; lines: string[]; order: number[] }
   | { type: 'operator'; prompt: string; before: string; after: string; options: string[]; answer: string }
+  | { type: 'memory'; prompt: string; values: number[] }
   | { type: 'code'; prompt: string; starter: string; concept: Concept }
 
 export type PuzzleType = Puzzle['type']
+export type Quiz = Extract<Puzzle, { type: 'quiz' }>
+export type Exercise = Exclude<Puzzle, Quiz>
 
 export interface Room {
   id: string
@@ -16,7 +19,8 @@ export interface Room {
   values: number[]
   concept: Concept
   code: string
-  puzzles: Puzzle[]
+  prediction: Quiz | null
+  puzzles: Exercise[]
 }
 
 export interface Island {
@@ -28,6 +32,5 @@ export interface Island {
 export interface World {
   id: string
   title: string
-  description: string
   islands: Island[]
 }

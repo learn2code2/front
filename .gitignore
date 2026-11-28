@@ -1,10 +1,4 @@
-build/
-.emcache/
-result
-*.o
-*.pdb
-*.exe
 .idea/
-juego
 node_modules/
 dist/
+test-results/
