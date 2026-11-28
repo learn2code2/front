@@ -2,4 +2,7 @@ build/
 .emcache/
 result
 *.o
+*.pdb
+*.exe
+.idea/
 juego
