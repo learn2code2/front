@@ -22,9 +22,10 @@ teoría y el taller en cualquier orden; completar ambos abre el faro y superar
 su prueba abre el puente a la siguiente isla.
 
 En las salas usa A/D, las flechas o los botones, y abre los cofres con E desde
-su baldosa. En **Vestuario** puedes cambiar el tono de piel, el atuendo y el
-pelo, girar la vista o probar una combinación al azar. El progreso y el
-personaje se guardan en el navegador.
+su baldosa. En **Vestuario** puedes poner un nombre de usuario y combinar
+tono de piel, peinado, color de pelo, atuendo y accesorio. Gira el personaje
+o activa la caminata para verlo en movimiento. **Al azar** cambia el aspecto
+y conserva tu nombre. El progreso y el personaje se guardan en el navegador.
 
 Cada isla trabaja un tema: suma, filtros o paridad. **Predice** el resultado,
 **ejecuta** el código de golpe o paso a paso, **investiga** el estado de las
@@ -45,7 +46,10 @@ actividades locales de práctica.
 
 ### Vestuario
 
-![Vista previa del personaje con controles de piel, atuendo y pelo](capturas/web-vestuario.png)
+El personaje adapta los sprites de MetroCity que usa Pixel Agents OpenCode,
+con atuendos y accesorios de exploración propios de Code2Escape.
+
+![Ficha de personaje con nombre de usuario, vista previa y equipamiento](capturas/web-vestuario.png)
 
 [Créditos del arte y los iconos](assets/CREDITS.md).
 
