@@ -12,13 +12,18 @@ import { AvatarEditor } from './components/AvatarEditor.tsx'
 import type { ScreenPoint } from './components/OverworldCanvas.tsx'
 import type { Avatar } from './game/avatar.ts'
 import { DEMO_ID, roomLock } from './game/worlds.ts'
+import type { Room, World } from './types/world.ts'
+import { ArtifactRoom } from './pages/ArtifactRoom.tsx'
 import { EditorPage } from './pages/EditorPage.tsx'
 import { OverworldMap } from './pages/OverworldMap.tsx'
 import { RoomView } from './pages/RoomView.tsx'
 import { api } from './services/api.ts'
+import { artifactForRoom, publishWorld } from './services/aula.ts'
+import type { StationArtifact } from './services/aula.ts'
 import './style.css'
 
 const demoLink = `/play/${DEMO_ID}`
+publishWorld()
 type Enter = (href: string, point: ScreenPoint | null) => void
 type Iris = { href: string; point: ScreenPoint; opening: boolean }
 
@@ -39,8 +44,25 @@ function Play({ worldId, roomId, avatar, avatarControl, enter, busy }: {
   if (!room) return <Message title="Sala no encontrada" text="Elige una sala que aparezca en el mapa." href={mapLink} />
   const lock = roomLock(world, roomId, completed)
   if (lock) return <Message title="Sala bloqueada" text={lock} href={mapLink} />
-  return <RoomView room={room} avatar={avatar} avatarControl={avatarControl} mapLink={`${mapLink}?puesto=${room.id}`} frozen={busy}
-    onComplete={() => setCompleted(api.complete(world, roomId))} />
+  return <Station world={world} room={room} avatar={avatar} avatarControl={avatarControl} mapLink={`${mapLink}?puesto=${room.id}`}
+    frozen={busy} onComplete={() => setCompleted(api.complete(world, room.id))} />
+}
+
+// Una estación muestra el artifact que el profe le ha asignado en el editor; si no tiene, el minijuego original.
+function Station({ world, room, avatar, avatarControl, mapLink, frozen, onComplete }: {
+  world: World; room: Room; avatar: Avatar; avatarControl: ReactNode; mapLink: string; frozen: boolean; onComplete: () => void
+}) {
+  const [loaded, setLoaded] = useState<{ roomId: string; artifact: StationArtifact | null } | null>(null)
+  const [minigame, setMinigame] = useState(false)
+  useEffect(() => {
+    let alive = true
+    void artifactForRoom(room.id).then((artifact) => { if (alive) setLoaded({ roomId: room.id, artifact }) })
+    return () => { alive = false }
+  }, [world.id, room.id])
+  if (loaded?.roomId !== room.id) return <main className="room-console" aria-busy="true" />
+  if (loaded.artifact && !minigame) return <ArtifactRoom room={room} artifact={loaded.artifact} avatarControl={avatarControl}
+    mapLink={mapLink} onComplete={onComplete} onMinigame={() => setMinigame(true)} />
+  return <RoomView room={room} avatar={avatar} avatarControl={avatarControl} mapLink={mapLink} frozen={frozen} onComplete={onComplete} />
 }
 
 function App() {

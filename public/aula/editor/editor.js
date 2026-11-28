@@ -5,6 +5,7 @@ import { CATALOGO, FAMILIAS, LAYOUTS, FORMATO, propsDe, objetoNuevo, esInteracti
 import { validar } from '../schema/validar.js';
 import { estadoPantalla } from '../schema/estado.js';
 import { PLANTILLAS } from '../examples/index.js';
+import { cargarDatos, guardarDatos, semilla, cargarPlantilla, leerMundo, CLAVE } from '../datos.js';
 import { montarChat } from './ia.js';
 import { campoEspecial, AVANZADAS } from './campos.js';
 import { ejecutarPython, entradasDe, soloEntradas, pasosDesdeTraza } from '../player/runner.js';
@@ -28,31 +29,10 @@ export const ICONOS = {
   stack: '☰', trace_table: '▤', choice: '◉', blank: '▭', parsons: '⇅', find_bug: '🐞', flashcard: '🃏', control: '🎛', simulation: '⇄', deck: '🗂',
 };
 const uid = (p) => `${p}_${Math.random().toString(36).slice(2, 8)}`;
-const CLAVE = 'mvp-editor.datos';
-
-// ---------- datos (en el navegador; en la versión real: la API del back) ----------
-async function cargarPlantilla(archivo) {
-  return (await fetch(`../examples/${archivo}`)).json();
-}
-async function semilla() {
-  const docs = Object.fromEntries(await Promise.all(PLANTILLAS.map(async (p) => [p.archivo.replace('.json', ''), await cargarPlantilla(p.archivo)])));
-  const art = (nombre) => { const d = docs[nombre]; return { id: d.id, title: d.title, kind: d.kind, document: d }; };
-  return {
-    subjects: [{
-      id: 'sub_demo', title: 'Introducción a la programación', description: '', join_code: 'PRG-4K7',
-      topics: [
-        { id: 'top_bucles', title: 'Bucles y acumuladores', artifacts: ['traza-acumulador', 'explorable-suma', 'traza-tabla', 'ordena-codigo', 'completa-ejecuta', 'completa-hueco'].map(art) },
-        { id: 'top_listas', title: 'Listas y range', artifacts: ['pregunta', 'encuentra-bug', 'simula-burbuja', 'flashcards'].map(art) },
-        { id: 'top_funciones', title: 'Funciones', artifacts: ['pila-funciones'].map(art) },
-      ],
-    }],
-  };
-}
-let datos;
-try { datos = JSON.parse(localStorage.getItem(CLAVE)); } catch { datos = null; }
-datos ??= await semilla();
+// Datos compartidos con el juego (public/aula/datos.js): temas, artifacts y estaciones del mapa.
+let datos = await cargarDatos();
 let guardarTimer;
-const guardar = () => { clearTimeout(guardarTimer); guardarTimer = setTimeout(() => { try { localStorage.setItem(CLAVE, JSON.stringify(datos)); } catch { /* sin almacenamiento */ } }, 300); };
+const guardar = () => { clearTimeout(guardarTimer); guardarTimer = setTimeout(() => guardarDatos(datos), 300); };
 
 const todosTemas = () => datos.subjects.flatMap((s) => s.topics);
 const buscarArt = (id) => {
@@ -187,13 +167,16 @@ function pintarArbol() {
     h('div', { class: 'asig-cab' }, h('span', {}, '📚'), h('span', { class: 'nombre' }, s.title),
       h('button', { class: 'mini', title: 'Renombrar asignatura', onclick: () => renombrar(s) }, '✎')),
     h('div', { class: 'codigo-union', title: 'Los alumnos se unen con este código' }, `Código: ${s.join_code}`),
+    h('button', { class: 'btn-mapa', onclick: () => panelMapa() }, '🗺 Mapa del juego', h('small', {}, `${Object.keys(s.estaciones ?? {}).length} estaciones con contenido`)),
     s.topics.map((t, ti) => h('div', { class: 'tema' },
       h('div', { class: 'fila fila-tema' }, h('span', { class: 'nombre' }, t.title), h('span', { class: 'acc' },
         h('button', { title: 'Subir', onclick: () => mover(s.topics, ti, -1) }, '↑'),
         h('button', { title: 'Renombrar', onclick: () => renombrar(t) }, '✎'),
         h('button', { title: 'Borrar tema', onclick: () => { if (confirm(`¿Borrar el tema «${t.title}» y sus artifacts?`)) { s.topics.splice(ti, 1); guardar(); refrescar(); } } }, '🗑'))),
       t.artifacts.map((a, ai) => h('div', { class: `fila fila-art ${a.id === artId ? 'sel' : ''}`, onclick: () => seleccionarArt(a.id) },
-        h('span', { class: 'nombre', title: a.title }, a.title), h('span', { class: `chip ${a.kind}` }, a.kind === 'theory' ? 'teoría' : 'práctica'),
+        h('span', { class: 'nombre', title: a.title }, a.title),
+        ...Object.entries(s.estaciones ?? {}).filter(([, id]) => id === a.id).map(([sala]) => h('span', { class: 'chip estacion', title: `Aparece en la estación ${sala} del mapa` }, `📍${sala}`)),
+        h('span', { class: `chip ${a.kind}` }, a.kind === 'theory' ? 'teoría' : 'práctica'),
         h('span', { class: 'acc' },
           h('button', { title: 'Subir', onclick: (e) => { e.stopPropagation(); mover(t.artifacts, ai, -1); } }, '↑'),
           h('button', { title: 'Duplicar', onclick: (e) => { e.stopPropagation(); duplicarArt(t, a); } }, '⧉'),
@@ -201,6 +184,31 @@ function pintarArbol() {
       h('div', { class: 'anadir', onclick: () => galeria(t) }, '+ Artifact'))),
     h('div', { class: 'anadir', style: 'padding-left:6px', onclick: () => { const n = prompt('Nombre del tema'); if (n) { s.topics.push({ id: uid('top'), title: n, artifacts: [] }); guardar(); refrescar(); } } }, '+ Tema'))));
 }
+// Qué artifact aparece en cada estación del mapa del juego (isla = tema, estación = artifact).
+const TIPO_ESTACION = { theory: '📖 Teoría', practice: '🛠 Taller', exam: '🗼 Faro' };
+function panelMapa() {
+  const s = datos.subjects[0];
+  s.estaciones ??= {};
+  const mundo = leerMundo();
+  const selector = (sala) => {
+    const sel = h('select', { onchange: () => {
+      if (sel.value) s.estaciones[sala.id] = sel.value; else delete s.estaciones[sala.id];
+      guardar(); pintarArbol();
+    } },
+    h('option', { value: '' }, '🎮 Minijuego original de la sala'),
+    s.topics.map((t) => h('optgroup', { label: t.title }, t.artifacts.map((a) => h('option', { value: a.id, selected: s.estaciones[sala.id] === a.id }, a.title)))));
+    return sel;
+  };
+  abrirModal('Mapa del juego', h('div', { class: 'mapa-juego' },
+    h('p', { class: 'ayuda' }, 'Elige qué artifact aparece en cada estación del archipiélago. Al completarlo, el alumno supera la estación y avanza por el mapa como siempre.'),
+    mundo.map((isla) => h('div', { class: 'isla' },
+      h('div', { class: 'isla-cab' }, h('span', {}, '🏝'), h('strong', {}, isla.name), h('small', {}, `Isla ${isla.id}`)),
+      isla.rooms.map((sala) => h('label', { class: 'estacion' },
+        h('span', { class: 'estacion-nombre' }, h('b', {}, TIPO_ESTACION[sala.kind] ?? sala.kind), h('small', {}, `${sala.id} · ${sala.name}`)),
+        selector(sala))))),
+    h('div', { class: 'botones' }, h('a', { class: 'mini enlace-mapa', href: '/play/mundo-1', target: '_top' }, 'Ver el mapa del alumno →'))));
+}
+
 function renombrar(x) { const n = prompt('Nuevo nombre', x.title); if (n) { x.title = n; guardar(); refrescar(); } }
 function mover(lista, i, d) { const j = i + d; if (j < 0 || j >= lista.length) return; [lista[i], lista[j]] = [lista[j], lista[i]]; guardar(); refrescar(); }
 function seleccionarArt(id) { descartarPropuesta(false); artId = id; pi = 0; paso = 0; objSel = null; if (modoLienzo !== 'editor') alternarPrueba(); refrescar(); iniciarPlayer(); }
@@ -211,6 +219,8 @@ function duplicarArt(t, a) {
 function borrarArt(t, i) {
   if (!confirm(`¿Borrar «${t.artifacts[i].title}»?`)) return;
   const [quitado] = t.artifacts.splice(i, 1);
+  const est = datos.subjects[0].estaciones ?? {};
+  for (const [sala, id] of Object.entries(est)) if (id === quitado.id) delete est[sala];
   if (quitado.id === artId) artId = todosTemas().flatMap((x) => x.artifacts)[0]?.id ?? null;
   guardar(); refrescar(); iniciarPlayer();
 }
@@ -673,7 +683,7 @@ $('#deshacer').onclick = deshacer;
 $('#rehacer').onclick = rehacer;
 $('#probar').onclick = alternarPrueba;
 $('#ver-json').onclick = () => doc() && abrirModal('JSON del artifact (solo para depurar)', h('pre', {}, JSON.stringify(doc(), null, 2)));
-$('#reset').onclick = async () => { if (confirm('¿Borrar todo lo guardado y volver a los ejemplos?')) { localStorage.removeItem(CLAVE); datos = await semilla(); artId = todosTemas()[0].artifacts[0].id; historiales.clear(); seleccionarArt(artId); } };
+$('#reset').onclick = async () => { if (confirm('¿Borrar todo lo guardado y volver a los ejemplos?')) { localStorage.removeItem(CLAVE); datos = await semilla(); guardarDatos(datos); artId = todosTemas()[0].artifacts[0].id; historiales.clear(); seleccionarArt(artId); } };
 // Atajos: también llegan desde el lienzo (el player reenvía las teclas en modo editor).
 function atajo({ key, ctrl, shift }) {
   if (modoLienzo !== 'editor' || !doc()) return false;

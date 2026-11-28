@@ -273,3 +273,20 @@ button.primario { box-shadow: 2px 2px 0 #0b1518; }
 .tarjeta-ed .botones { display: flex; gap: 6px; flex-wrap: wrap; }
 .mini.enlace { border: 0; background: none; color: var(--suave); padding: 2px 0; }
 .btn-generar:not(:disabled) { border-color: var(--acento); color: var(--acento-2); font-weight: 600; }
+
+/* mapa del juego */
+.btn-mapa { display: grid; gap: 1px; width: calc(100% - 12px); margin: 0 6px 12px; text-align: left; background: var(--oscuro-3) !important; border-color: var(--oscuro-3) !important; color: #fff !important; font-weight: 600; }
+.btn-mapa small { font-weight: 400; color: var(--oscuro-suave); font-size: 11px; }
+.btn-mapa:hover { border-color: #f4b942 !important; }
+.chip.estacion { background: rgba(244,185,66,.18); color: #f4b942; }
+.fila-art.sel .chip.estacion { background: rgba(255,255,255,.2); color: #fff; }
+.mapa-juego { display: grid; gap: 12px; }
+.mapa-juego .isla { border: 1px solid var(--borde); border-radius: 4px; padding: 10px 12px; display: grid; gap: 8px; background: #fafbf6; }
+.isla-cab { display: flex; align-items: baseline; gap: 8px; }
+.isla-cab strong { font: 600 15px "Space Grotesk", sans-serif; }
+.isla-cab small { color: var(--suave); font: 400 10px "Silkscreen", monospace; }
+.mapa-juego .estacion { display: grid; grid-template-columns: 170px 1fr; gap: 10px; align-items: center; font-weight: 400; color: var(--texto); }
+.estacion-nombre { display: grid; }
+.estacion-nombre small { color: var(--suave); font-size: 11px; }
+.enlace-mapa { color: var(--acento-2); font-weight: 600; text-decoration: none; padding: 4px 0; }
+.mapa-juego .botones { display: flex; justify-content: flex-end; }

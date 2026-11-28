@@ -73,6 +73,11 @@ asignaturas, temas y artifacts sin escribir HTML ni código. Cada artifact es un
 - Plantillas de práctica: predice y ejecuta, ordenar código, encontrar el bug, completar el hueco
   (también comprobado ejecutando tests) y simular un algoritmo de ordenación a mano.
 - Repaso tipo Vaia (`deck`): tarjetas con opciones, verdadero/falso o para girar; las falladas vuelven al final.
+- **Mapa del juego** (botón en el árbol del editor): elige qué artifact aparece en cada estación del
+  archipiélago (Teoría, Taller y Faro de cada isla). En la sala, el alumno juega ese artifact y, al
+  completarlo, la estación queda superada y el mapa avanza como siempre. Las estaciones sin artifact
+  muestran el minijuego original, que también se puede abrir con el botón «Minijuego».
+  Lo comparten el editor y el juego a través de `public/aula/datos.js` y `src/services/aula.ts`.
 - Lo creado se guarda en el `localStorage` del navegador hasta que exista la API del back.
 
 ## Capturas
