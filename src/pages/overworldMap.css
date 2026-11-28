@@ -1,0 +1,131 @@
+.cartridge {
+  --cart-paper: #e7e6dc;
+  --cart-ink: #14262c;
+  --cart-sea: #1d4b58;
+  --cart-lime: #d4ee7c;
+  --cart-focus: #f4b942;
+  --cart-edge: clamp(10px, 2vw, 24px);
+  --cart-left: max(var(--cart-edge), env(safe-area-inset-left));
+  --cart-right: max(var(--cart-edge), env(safe-area-inset-right));
+  position: relative; isolation: isolate; width: 100%; height: 100vh; height: 100dvh; overflow: clip;
+  color: var(--cart-ink); background: var(--cart-sea);
+}
+.cartridge :is(.cartridge-scene, .cartridge-node, .wardrobe-trigger, .station-entry, .cartridge-pad button):focus-visible {
+  outline: 2px solid var(--cart-focus); outline-offset: 3px;
+}
+.cartridge-scene, .cartridge-raster { position: absolute; inset: 0 }
+.cartridge-scene:focus-visible { outline-offset: -3px }
+.cartridge-raster { pointer-events: none }
+.cartridge-top, .cartridge-dock {
+  position: absolute; z-index: 1; left: var(--cart-left); right: var(--cart-right); pointer-events: none;
+}
+.cartridge-top > *, .cartridge-dock > * { pointer-events: auto }
+.cartridge-top {
+  top: max(var(--cart-edge), env(safe-area-inset-top));
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px;
+}
+.cartridge-brand, .cartridge-progress, .cartridge .wardrobe-trigger, .station-card, .cartridge-keys, .cartridge-notice:not(:empty) {
+  background: var(--cart-paper); border: 2px solid var(--cart-ink); box-shadow: 4px 4px 0 var(--cart-ink);
+}
+.cartridge-brand { justify-self: start; display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 5px; min-height: 48px }
+.cartridge-brand .brand-icon { flex: none; width: 33px; height: 30px; background: var(--cart-ink); color: var(--cart-lime) }
+.cartridge-brand strong { display: block; font: 720 17px/.98 var(--heading); letter-spacing: -.06em }
+.cartridge-brand h1 { margin-top: 3px; font: 11px/1.15 var(--mono); letter-spacing: 0; color: #37545a }
+.cartridge-progress { min-width: 124px; min-height: 48px; display: grid; align-content: center; gap: 5px; padding: 5px 8px; font: 11px var(--mono) }
+.cartridge-progress > div { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px }
+.cartridge-progress i { height: 6px; background: #b0beb3 }
+.cartridge-progress i.filled { background: var(--cart-ink) }
+.cartridge-progress strong { display: flex; align-items: center; gap: 4px; font-size: 10px }
+.cartridge-progress svg { width: 13px; height: 13px }
+.cartridge .wardrobe-trigger { min-height: 48px; color: var(--cart-ink); max-width: min(20vw, 202px) }
+.cartridge .wardrobe-trigger:hover { background: #f4f2e2 }
+.cartridge .wardrobe-trigger:active, .cartridge .button.station-entry:active, .cartridge-pad button:active:not(:disabled) {
+  translate: 2px 2px; box-shadow: 2px 2px 0 var(--cart-ink);
+}
+
+.island-label {
+  position: absolute; pointer-events: none; display: flex; align-items: center; gap: 6px; translate: -50% 0;
+  padding: 3px 7px; background: var(--cart-ink); color: var(--cart-paper); white-space: nowrap; font: 650 13px var(--heading);
+}
+.island-label b { color: var(--label-tone); font: 10px var(--mono) }
+.island-1 { --label-tone: #eed48d }
+.island-2 { --label-tone: #a7d5a9 }
+.island-3 { --label-tone: #d0c2e4 }
+.cartridge-node {
+  position: absolute; translate: -50% -50%; display: grid; place-items: center; width: 30px; height: 24px;
+  color: var(--cart-ink); background: var(--cart-paper); border: 2px solid var(--cart-ink); box-shadow: 2px 2px 0 var(--cart-ink);
+  font: 650 10px var(--mono);
+}
+.cartridge-node svg { width: 13px; height: 13px }
+.cartridge-node.locked { color: #edf0df; background: #3c595c }
+.cartridge-node.done { background: #a9caa0 }
+.cartridge-node:hover { filter: brightness(1.17) }
+.cartridge-node[aria-current] { background: var(--cart-lime); color: var(--cart-ink) }
+.cartridge-node:active { translate: calc(-50% + 2px) calc(-50% + 2px); box-shadow: none }
+
+.cartridge-dock {
+  bottom: max(var(--cart-edge), env(safe-area-inset-bottom));
+  display: flex; justify-content: space-between; align-items: end; gap: 12px;
+}
+.cartridge-inputs { display: grid; gap: 6px; flex: none }
+.cartridge-keys { display: flex; align-items: center; gap: 8px; padding: 7px; font: 10px var(--mono); white-space: nowrap }
+.cartridge-keys svg { width: 17px; height: 17px }
+.cartridge-keys kbd { background: #d7dcd0; border-color: #abb8ab; color: var(--cart-ink) }
+.station-card { display: grid; gap: 5px; width: min(318px, 100%); min-width: 0; padding: 10px 11px 12px }
+.station-card.travelling { visibility: hidden }
+.station-heading {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap; width: fit-content; padding: 3px 6px;
+  background: var(--cart-ink); color: var(--cart-paper); font: 10px var(--mono); text-transform: uppercase;
+}
+.station-heading span + span::before { content: "·"; margin-right: 6px; color: var(--cart-lime) }
+.station-card h2 { font: 700 clamp(17px, 2vw, 23px)/1.08 var(--heading); letter-spacing: -.035em }
+.station-card p { color: #3d5558; font-size: 12px; line-height: 1.35 }
+.cartridge .station-entry {
+  justify-content: space-between; min-height: 39px; margin: 2px 2px 2px 0; padding: 5px 8px; text-align: left;
+  color: var(--cart-ink); background: #c8d4c8; border-color: var(--cart-ink); box-shadow: 4px 4px 0 var(--cart-ink);
+}
+.cartridge .station-entry.primary { background: var(--cart-lime) }
+.cartridge .button.station-entry:hover { background: #f3f1dd }
+.cartridge-notice { position: absolute; right: 0; bottom: calc(100% + 11px); max-width: min(318px, 100%); pointer-events: none }
+.cartridge-notice:not(:empty) { padding: 6px 8px; color: var(--cart-ink); font: 11px/1.4 var(--mono) }
+.cartridge-pad { display: none }
+.cartridge-pad button {
+  display: grid; place-items: center; color: var(--cart-ink); background: var(--cart-paper);
+  border: 2px solid var(--cart-ink); box-shadow: 4px 4px 0 var(--cart-ink);
+}
+.cartridge-pad button:not(:disabled):hover { background: var(--cart-lime) }
+.cartridge-pad [data-direction=up] { grid-column: 2 }
+.cartridge-pad [data-direction=left] { grid-row: 2; grid-column: 1 }
+.cartridge-pad [data-direction=down] { grid-row: 2; grid-column: 2 }
+.cartridge-pad [data-direction=right] { grid-row: 2; grid-column: 3 }
+
+@media (max-width: 760px), (max-height: 430px), (any-pointer: coarse) {
+  .cartridge-keys { justify-content: center; gap: 0; padding: 3px; font-size: 8px }
+  .cartridge-keys svg { display: none }
+  .cartridge-keys kbd { padding: 1px; border: 0 }
+  .cartridge-pad { display: grid; flex: none; grid-template: repeat(2, 34px) / repeat(3, 34px); gap: 5px }
+  .cartridge-node::after { content: ""; position: absolute; inset: -8px }
+}
+@media (pointer: coarse) { .cartridge-keys { display: none } }
+@media (max-width: 540px) {
+  .cartridge-top { gap: 6px }
+  .cartridge-brand { gap: 5px; padding: 3px 5px }
+  .cartridge-brand .brand-icon { width: 25px; height: 25px; font-size: 10px }
+  .cartridge-brand strong { font-size: 14px }
+  .cartridge-brand h1 { font-size: 9px }
+  .cartridge-progress { min-width: 54px; padding: 5px; font-size: 9px }
+  .cartridge-progress > div { gap: 1px }
+  .cartridge-progress i { height: 5px }
+  .cartridge-progress strong { max-width: 67px; font-size: 8px }
+  .cartridge-progress strong svg { display: none }
+  .cartridge .wardrobe-trigger { max-width: min(27vw, 132px); gap: 3px; padding: 3px 4px }
+  .cartridge .wardrobe-trigger canvas { width: 17px }
+  .cartridge .wardrobe-trigger strong { font-size: 11px }
+  .cartridge .wardrobe-trigger small { font-size: 8px }
+  .cartridge-dock { gap: 8px }
+  .station-card { padding: 7px 7px 9px; gap: 4px }
+  .station-heading { font-size: 9px; padding: 3px 4px }
+  .station-card p { font-size: 11px }
+  .cartridge .station-entry { min-height: 35px; font-size: 12px }
+  .island-label { font-size: 11px }
+}

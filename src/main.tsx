@@ -1,4 +1,5 @@
 import { StrictMode, useState } from 'react'
+import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowLeft, Map } from 'pixelarticons/react'
 import '@fontsource/silkscreen/latin-400.css'
@@ -21,11 +22,13 @@ function Message({ title, text, href = demoLink }: { title: string; text: string
   return <main className="page empty-page"><h1>{title}</h1><p>{text}</p><a className="button primary" href={href}><ArrowLeft aria-hidden="true" /> Volver al mapa</a></main>
 }
 
-function Play({ worldId, roomId, avatar }: { worldId: string; roomId?: string; avatar: Avatar }) {
+function Play({ worldId, roomId, avatar, avatarControl }: {
+  worldId: string; roomId?: string; avatar: Avatar; avatarControl: ReactNode
+}) {
   const world = api.getWorld(worldId)
   const [completed, setCompleted] = useState(() => api.progress(worldId))
   if (!world) return <Message title="Mundo no encontrado" text="Abre el mundo de ejemplo para empezar a jugar." />
-  if (!roomId) return <OverworldMap world={world} completed={completed} avatar={avatar} />
+  if (!roomId) return <OverworldMap world={world} completed={completed} avatar={avatar} avatarControl={avatarControl} />
   const mapLink = `/play/${worldId}`
   const room = world.islands.flatMap(({ rooms }) => rooms).find(({ id }) => id === roomId)
   if (!room) return <Message title="Sala no encontrada" text="Elige una sala que aparezca en el mapa." href={mapLink} />
@@ -39,6 +42,12 @@ function App() {
   const [avatar, setAvatar] = useState(api.avatar)
   const { pathname } = location
   const play = /^\/play\/([a-z0-9-]{1,64})(?:\/([0-9]+-[0-9]+))?\/?$/.exec(pathname)
+  const avatarControl = <AvatarEditor avatar={avatar} onChange={(value) => { api.saveAvatar(value); setAvatar(value) }} />
+  const worldId = play?.[1] ?? DEMO_ID
+  const roomId = play?.[2]
+  if ((pathname === '/' || play) && !roomId && api.getWorld(worldId)) {
+    return <Play worldId={worldId} avatar={avatar} avatarControl={avatarControl} />
+  }
   return <>
     <header className="site-header">
       <div className="header-inner">
@@ -47,11 +56,11 @@ function App() {
         <nav aria-label="Navegación principal">
           <a href={demoLink} aria-current={pathname === '/' || Boolean(play) ? 'page' : undefined}><Map aria-hidden="true" /> Mapa</a>
         </nav>
-        <AvatarEditor avatar={avatar} onChange={(value) => { api.saveAvatar(value); setAvatar(value) }} />
+        {avatarControl}
       </div>
     </header>
-    {play ? <Play worldId={play[1]} roomId={play[2]} avatar={avatar} />
-      : pathname === '/' ? <Play worldId={DEMO_ID} avatar={avatar} /> : <Message title="Página no encontrada" text="Vuelve al mapa para continuar." />}
+    {play ? <Play worldId={worldId} roomId={roomId} avatar={avatar} avatarControl={avatarControl} />
+      : <Message title="Página no encontrada" text="Vuelve al mapa para continuar." />}
   </>
 }
 
