@@ -25,10 +25,10 @@ const islands: { x: number; y: number; shore: Point[]; color: Colorway; rooms: P
 
 export const nodes = Object.fromEntries(islands.flatMap(({ x, y, rooms }, i) =>
   rooms.map(([a, b], j) => [`${i + 1}-${j + 1}`, { x: x + a, y: y + b }])))
-const bridges: { between: [string, string]; ends: [Point, Point] }[] = [
-  { between: ['1', '2'], ends: [[196, 94], [149, 155]] },
-  { between: ['1', '3'], ends: [[283, 93], [331, 155]] },
-  { between: ['2', '3'], ends: [[171, 195], [311, 187]] },
+const bridges: { between: [string, string]; ends: [Point, Point]; style: 'lights' | 'walkway' | 'cable' }[] = [
+  { between: ['1', '2'], ends: [[196, 94], [149, 155]], style: 'lights' },
+  { between: ['1', '3'], ends: [[283, 93], [331, 155]], style: 'walkway' },
+  { between: ['2', '3'], ends: [[171, 195], [311, 187]], style: 'cable' },
 ]
 
 export function stationPosition(id: string) {
@@ -569,6 +569,67 @@ function site(ctx: CanvasRenderingContext2D, x: number, y: number, kind: number,
   }
 }
 
+// Pont de les llums (1-2), passarel·la de fusta (1-3) y pont de la Universitat (2-3)
+function drawBridge(ctx: CanvasRenderingContext2D, { ends: [a, b], style }: typeof bridges[number]) {
+  const pass = (draw: (x: number, y: number, i: number) => void) => {
+    let step = 0
+    segment(a, b, 4, (x, y) => draw(x, y, step++))
+  }
+  if (style === 'lights') pass((x, y, i) => {
+    if (i % 4 !== 2) return
+    const glow = ['#3fd6a0', '#7a5cff', '#2f8cff'][i % 3]
+    for (let row = 0; row < 4; row++) rect(ctx, glow, x + 3 + row % 2, y + 7 + row * 2, 7 - row, 1)
+    rect(ctx, '#bfe9ff', x + 4, y + 7, 4, 1)
+  })
+  pass((x, y, i) => {
+    rect(ctx, '#234950', x - 4, y - 5, 9, 13)
+    if (style === 'lights') {
+      rect(ctx, '#8d909c', x - 3, y - 4, 7, 8)
+      rect(ctx, '#b7b9c3', x - 3, y - 4, 6, 2)
+    } else if (style === 'walkway') {
+      rect(ctx, '#a2a7ad', x - 3, y - 4, 7, 8)
+      rect(ctx, i % 2 ? '#b98a55' : '#a87a48', x - 2, y - 3, 5, 6)
+      rect(ctx, '#d9b47c', x - 2, y - 3, 5, 1)
+    } else {
+      rect(ctx, '#e9ecef', x - 3, y - 4, 7, 7)
+      rect(ctx, '#6d7a86', x - 3, y + 3, 7, 2)
+      rect(ctx, '#59636e', x - 3, y - 6, 7, 1)
+      if (i % 2) rect(ctx, '#59636e', x, y - 5, 1, 1)
+    }
+  })
+  if (style === 'lights') pass((x, y, i) => {
+    rect(ctx, '#b8dcff', x + 4, y - 9 + [0, 2, 3, 2][i % 4], 1, 1)
+    rect(ctx, '#b8dcff', x - 4, y - 6 + [0, 2, 3, 2][(i + 2) % 4], 1, 1)
+    if (i % 4) return
+    rect(ctx, '#3a3f4a', x + 4, y - 10, 1, 9)
+    rect(ctx, '#3a3f4a', x - 4, y - 7, 1, 7)
+    rect(ctx, '#ffe9a8', x + 3, y - 11, 3, 1)
+    rect(ctx, '#ffe9a8', x - 5, y - 8, 3, 1)
+  })
+  if (style === 'walkway') pass((x, y, i) => {
+    rect(ctx, '#e0c08e', x + 4, y - 7, 1, 7)
+    rect(ctx, '#e0c08e', x + 2, y - 7, 4, 1)
+    if (i % 4 !== 1) return
+    rect(ctx, '#3b4048', x - 6, y - 17, 4, 16)
+    rect(ctx, '#9aa3ae', x - 5, y - 16, 2, 15)
+    rect(ctx, '#d0d6dd', x - 5, y - 16, 1, 15)
+  })
+  if (style !== 'cable') return
+  for (const [t, lean] of [[.3, -1], [.7, 1]] as const) {
+    const base: Point = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+    const top: Point = [base[0] + lean * 10, base[1] - 34]
+    for (let k = 0; k < 7; k++) {
+      const reach = 8 + k * 5
+      segment(top, [top[0] - lean * reach, base[1] - 5], 2, (x, y) => rect(ctx, '#d4dde6', x, y, 1, 1))
+    }
+    segment([base[0], base[1] + 4], top, 1, (x, y) => {
+      rect(ctx, '#f4f6f8', x - 1, y, 3, 1)
+      rect(ctx, '#b9c2cc', x + 1, y, 1, 1)
+    })
+    rect(ctx, '#59636e', top[0] - 1, top[1] - 1, 3, 1)
+  }
+}
+
 export function drawOverworld(ctx: CanvasRenderingContext2D, avatar: Avatar, position: { x: number; y: number; direction: number; frame: number }) {
   rect(ctx, '#174855', 0, 0, mapWidth, mapHeight)
   for (let band = 0; band < 10; band++) {
@@ -580,13 +641,7 @@ export function drawOverworld(ctx: CanvasRenderingContext2D, avatar: Avatar, pos
       rect(ctx, '#3c7780', x + 4, y + 2, 5, 1)
     }
   }
-  for (const { ends: [[ax, ay], [bx, by]] } of bridges) {
-    segment([ax, ay], [bx, by], 4, (x, y) => {
-      rect(ctx, '#234950', x - 4, y - 5, 9, 13)
-      rect(ctx, '#b58a60', x - 3, y - 4, 7, 8)
-      rect(ctx, '#e0b983', x - 3, y - 4, 6, 2)
-    })
-  }
+  for (const bridge of bridges) drawBridge(ctx, bridge)
   islands.forEach(({ x, y, shore, color, rooms, grove }, index) => {
     const [sand, cliff, grass, shade, light] = color
     for (const [shift, fill] of [[12, '#204d5e'], [9, '#397880'], [5, cliff], [0, sand]] as const) {
