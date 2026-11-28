@@ -62,6 +62,18 @@ export async function getSubjectByJoinCode(code: string): Promise<SubjectTree | 
   return response.json() as Promise<SubjectTree>
 }
 
+/** Árbol de la asignatura con ese id, o null si no existe. */
+export async function getSubjectById(id: string): Promise<SubjectTree | null> {
+  if (USE_MOCKS) {
+    await wait()
+    return mockSubjectById(id)
+  }
+  const response = await fetch(`${apiUrl()}/subjects/${encodeURIComponent(id)}`, { credentials: 'include' })
+  if (response.status === 404) return null
+  if (!response.ok) throw new Error(`El servidor respondió ${response.status} al buscar la asignatura.`)
+  return response.json() as Promise<SubjectTree>
+}
+
 export async function getProgress(subjectId: string): Promise<DbProgress[]> {
   if (!USE_MOCKS) return request(`/subjects/${encodeURIComponent(subjectId)}/progress`)
   await wait()

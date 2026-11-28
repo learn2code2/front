@@ -9,8 +9,9 @@ import './artifactRoom.css'
 
 // Una estación del mapa cuyo contenido viene del editor: el artifact se juega en el player
 // (public/aula/player) y, al completarlo, la estación queda superada como cualquier otra.
+// Sin onMinigame (mundo de la base de datos) no hay minijuego al que cambiar y el botón no aparece.
 export function ArtifactRoom({ room, artifact, avatarControl, mapLink, onComplete, onMinigame }: {
-  room: Room; artifact: StationArtifact; avatarControl: ReactNode; mapLink: string; onComplete: () => void; onMinigame: () => void
+  room: Room; artifact: StationArtifact; avatarControl: ReactNode; mapLink: string; onComplete: () => void; onMinigame?: () => void
 }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const completeRef = useRef(onComplete)
@@ -44,9 +45,9 @@ export function ArtifactRoom({ room, artifact, avatarControl, mapLink, onComplet
       </div>
       <div className="room-topbar-right">
         <span className="room-kind-badge"><Flag aria-hidden="true" /> {kindLabel[room.kind]}</span>
-        <button type="button" className="room-minigame" title="Jugar el minijuego original de esta sala" onClick={onMinigame}>
+        {onMinigame && <button type="button" className="room-minigame" title="Jugar el minijuego original de esta sala" onClick={onMinigame}>
           <Gamepad aria-hidden="true" /> Minijuego
-        </button>
+        </button>}
         {avatarControl}
       </div>
     </header>
