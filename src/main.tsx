@@ -1,7 +1,7 @@
 import { StrictMode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowLeft, Map } from 'pixelarticons/react'
+import { ArrowLeft, Map, Pencil } from 'pixelarticons/react'
 import '@fontsource/silkscreen/latin-400.css'
 import '@fontsource/inter/latin-400.css'
 import '@fontsource/inter/latin-600.css'
@@ -12,6 +12,7 @@ import { AvatarEditor } from './components/AvatarEditor.tsx'
 import type { ScreenPoint } from './components/OverworldCanvas.tsx'
 import type { Avatar } from './game/avatar.ts'
 import { DEMO_ID, roomLock } from './game/worlds.ts'
+import { EditorPage } from './pages/EditorPage.tsx'
 import { OverworldMap } from './pages/OverworldMap.tsx'
 import { RoomView } from './pages/RoomView.tsx'
 import { api } from './services/api.ts'
@@ -51,6 +52,7 @@ function App() {
   const focusView = useRef(false)
   const pathname = route.split('?')[0]
   const play = /^\/play\/([a-z0-9-]{1,64})(?:\/([0-9]+-[0-9]+))?\/?$/.exec(pathname)
+  const editing = /^\/editor\/?$/.test(pathname)
   const avatarControl = <AvatarEditor avatar={avatar} onChange={(value) => { api.saveAvatar(value); setAvatar(value) }} />
   const worldId = play?.[1] ?? DEMO_ID
   const roomId = play?.[2]
@@ -131,11 +133,12 @@ function App() {
           <span className="brand-icon" aria-hidden="true">[2]</span><strong>Code<span>2</span>Escape</strong></a>
         <nav aria-label="Navegación principal">
           <a href={demoLink} aria-current={pathname === '/' || Boolean(play) ? 'page' : undefined}><Map aria-hidden="true" /> Mapa</a>
+          <a href="/editor" aria-current={editing ? 'page' : undefined}><Pencil aria-hidden="true" /> Editor</a>
         </nav>
         {avatarControl}
       </div>
     </header>
-      {play ? game : <Message title="Página no encontrada" text="Vuelve al mapa para continuar." />}
+      {play ? game : editing ? <EditorPage /> : <Message title="Página no encontrada" text="Vuelve al mapa para continuar." />}
     </>}
     </div>
   </div>

@@ -1,0 +1,665 @@
+// Editor del profe (ARTIFACT_SPEC §11). El profe nunca ve el JSON: cada parte de
+// la interfaz edita una parte del documento a través de comandos (con deshacer).
+// El lienzo es el propio player en modo "editor".
+import { CATALOGO, FAMILIAS, LAYOUTS, FORMATO, propsDe, objetoNuevo, esInteractivo, EVENTOS_REGLA, ACCIONES_REGLA } from '../schema/catalogo.js';
+import { validar } from '../schema/validar.js';
+import { estadoPantalla } from '../schema/estado.js';
+import { PLANTILLAS } from '../examples/index.js';
+import { montarIA } from './ia.js';
+import { campoEspecial, AVANZADAS } from './campos.js';
+
+const $ = (s) => document.querySelector(s);
+export function h(tag, attrs = {}, ...hijos) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs ?? {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'value') el.value = v;
+    else if (k === 'checked') el.checked = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const x of hijos.flat(Infinity)) if (x != null && x !== false) el.append(x);
+  return el;
+}
+export const ICONOS = {
+  title: 'H', text: '¶', note: '📌', image: '🖼', arrow: '➜', code: '⌨', variable: '𝑥', array: '▦', console: '▸_',
+  stack: '☰', trace_table: '▤', choice: '◉', blank: '▭', parsons: '⇅', find_bug: '🐞', flashcard: '🃏', control: '🎚', simulation: '⚙',
+};
+const uid = (p) => `${p}_${Math.random().toString(36).slice(2, 8)}`;
+const CLAVE = 'mvp-editor.datos';
+
+// ---------- datos (en el navegador; en la versión real: la API del back) ----------
+async function cargarPlantilla(archivo) {
+  return (await fetch(`../examples/${archivo}`)).json();
+}
+async function semilla() {
+  const docs = await Promise.all(PLANTILLAS.map((p) => cargarPlantilla(p.archivo)));
+  const art = (d) => ({ id: d.id, title: d.title, kind: d.kind, document: d });
+  return {
+    subjects: [{
+      id: 'sub_demo', title: 'Introducción a la programación', description: '', join_code: 'PRG-4K7',
+      topics: [
+        { id: 'top_bucles', title: 'Bucles y acumuladores', artifacts: [docs[0], docs[2], docs[4]].map(art) },
+        { id: 'top_listas', title: 'Listas y range', artifacts: [docs[5], docs[3], docs[1]].map(art) },
+      ],
+    }],
+  };
+}
+let datos;
+try { datos = JSON.parse(localStorage.getItem(CLAVE)); } catch { datos = null; }
+datos ??= await semilla();
+let guardarTimer;
+const guardar = () => { clearTimeout(guardarTimer); guardarTimer = setTimeout(() => { try { localStorage.setItem(CLAVE, JSON.stringify(datos)); } catch { /* sin almacenamiento */ } }, 300); };
+
+const todosTemas = () => datos.subjects.flatMap((s) => s.topics);
+const buscarArt = (id) => {
+  for (const t of todosTemas()) { const a = t.artifacts.find((x) => x.id === id); if (a) return { tema: t, art: a }; }
+  return {};
+};
+
+// ---------- estado del editor ----------
+let artId = todosTemas()[0]?.artifacts[0]?.id ?? null;
+let pi = 0; // pantalla
+let paso = 0; // 0 = estado inicial (modo grabación)
+let objSel = null;
+let modoLienzo = 'editor';
+let propuesta = null; // propuesta de la IA en vista previa: { doc, modo, tema, resumen, uso, errores }
+let ia = null;
+const historiales = new Map();
+
+const art = () => buscarArt(artId).art;
+const doc = () => art()?.document;
+const pantalla = () => (propuesta?.doc ?? doc())?.screens[pi];
+const hist = () => { if (!historiales.has(artId)) historiales.set(artId, { undo: [], redo: [], grupo: null, t: 0 }); return historiales.get(artId); };
+
+// ---------- comandos ----------
+// Cada comando recibe una copia del documento y la modifica. Guardamos el anterior: deshacer gratis.
+export function ejecutar(nombre, fn, { grupo = null, sinInspector = false } = {}) {
+  const a = art();
+  if (!a) return;
+  if (propuesta && nombre !== 'ai_edit') descartarPropuesta(false);
+  const nuevo = structuredClone(a.document);
+  if (fn(nuevo) === false) return;
+  const H = hist();
+  const agrupar = grupo && H.grupo === grupo && Date.now() - H.t < 1500;
+  if (!agrupar) H.undo.push({ nombre, doc: a.document });
+  H.grupo = grupo; H.t = Date.now(); H.redo = [];
+  a.document = nuevo; a.title = nuevo.title; a.kind = nuevo.kind;
+  guardar();
+  refrescar({ inspector: !sinInspector });
+}
+function deshacer() {
+  const H = hist(); const a = art();
+  if (!H.undo.length) return;
+  H.redo.push({ doc: a.document }); a.document = H.undo.pop().doc; a.title = a.document.title; H.grupo = null;
+  guardar(); refrescar();
+}
+function rehacer() {
+  const H = hist(); const a = art();
+  if (!H.redo.length) return;
+  H.undo.push({ doc: a.document }); a.document = H.redo.pop().doc; a.title = a.document.title; H.grupo = null;
+  guardar(); refrescar();
+}
+
+const idLibre = (d, prefijo) => {
+  const usados = new Set(d.screens.flatMap((s) => [s.id, ...s.objects.map((o) => o.id), ...(s.steps ?? []).map((p) => p.id)]));
+  let i = 1; while (usados.has(`${prefijo}${i}`)) i++;
+  return `${prefijo}${i}`;
+};
+
+// Cambiar una propiedad: en el estado inicial o, en modo grabación, como cambio del paso actual.
+function cambiarPropiedad(objId, prop, valor, grupo) {
+  cambiarVarias(objId, { [prop]: valor }, grupo);
+}
+function cambiarVarias(objId, cambios, grupo) {
+  ejecutar(paso === 0 ? 'set_property' : 'set_step_change', (d) => {
+    const s = d.screens[pi];
+    for (const [prop, valor] of Object.entries(cambios)) {
+      if (paso === 0) {
+        const o = s.objects.find((x) => x.id === objId);
+        if (valor === undefined) delete o[prop]; else o[prop] = valor;
+      } else {
+        const lista = s.steps[paso - 1].changes;
+        const c = lista.find((x) => x.object === objId && x.property === prop);
+        if (c) c.value = valor; else lista.push({ object: objId, property: prop, value: valor });
+      }
+    }
+  }, { grupo, sinInspector: true });
+}
+
+// ---------- player (lienzo) ----------
+const lienzo = $('#lienzo');
+let playerListo = false;
+const aPlayer = (m) => playerListo && lienzo.contentWindow.postMessage(m, '*');
+function iniciarPlayer() {
+  if (!doc()) return;
+  aPlayer({ type: 'init', artifact: docVisible(), mode: modoLienzo });
+  if (modoLienzo === 'editor') sincronizarPlayer();
+}
+const docVisible = () => propuesta?.doc ?? doc();
+function sincronizarPlayer() {
+  aPlayer({ type: 'update', artifact: docVisible() });
+  aPlayer({ type: 'go_to', screen: pantalla()?.id, step: paso === 0 ? null : pantalla().steps[paso - 1]?.id });
+  aPlayer({ type: 'select', object: objSel });
+}
+addEventListener('message', (e) => {
+  if (e.source !== lienzo.contentWindow || e.data?.source !== 'classroom-player') return;
+  const m = e.data;
+  if (m.type === 'ready') { playerListo = true; iniciarPlayer(); return; }
+  if (propuesta && ['move', 'set', 'add', 'key'].includes(m.type)) return; // revisando una propuesta: no se edita
+  else if (m.type === 'select') { objSel = m.object; pintarInspector(); ia?.actualizar(); }
+  else if (m.type === 'move') moverObjeto(m.object, m.zone, m.before);
+  else if (m.type === 'set') { objSel = m.object; cambiarPropiedad(m.object, m.property, m.value, null); pintarInspector(); }
+  else if (m.type === 'key') atajo(m);
+  else if (m.type === 'add') anadirObjeto(m.objectType, m.zone, m.before);
+  else if (modoLienzo !== 'editor') registrarEvento(m);
+});
+function registrarEvento(m) {
+  const { source, type, ...resto } = m;
+  const caja = $('#eventos');
+  caja.append(h('div', {}, `→ ${type} ${JSON.stringify(resto)}`));
+  caja.scrollTop = caja.scrollHeight;
+}
+
+// ---------- pintado ----------
+function refrescar({ inspector = true } = {}) {
+  if (doc()) {
+    pi = Math.min(pi, doc().screens.length - 1);
+    paso = Math.min(paso, pantalla().steps?.length ?? 0);
+    if (objSel && !pantalla().objects.some((o) => o.id === objSel)) objSel = null;
+  }
+  pintarArbol(); pintarPantallas(); pintarTira(); pintarValidez(); pintarPropuesta();
+  ia?.actualizar();
+  if (inspector) pintarInspector();
+  $('#deshacer').disabled = !hist().undo.length;
+  $('#rehacer').disabled = !hist().redo.length;
+  $('.centro').classList.toggle('grabando', paso > 0 && modoLienzo === 'editor');
+  if (modoLienzo === 'editor') sincronizarPlayer();
+}
+
+function pintarArbol() {
+  const raiz = $('#arbol');
+  raiz.replaceChildren(...datos.subjects.map((s) => h('div', { class: 'asig' },
+    h('div', { class: 'asig-cab' }, h('span', {}, '📚'), h('span', { class: 'nombre' }, s.title),
+      h('button', { class: 'mini', title: 'Renombrar asignatura', onclick: () => renombrar(s) }, '✎')),
+    h('div', { class: 'codigo-union', title: 'Los alumnos se unen con este código' }, `Código: ${s.join_code}`),
+    s.topics.map((t, ti) => h('div', { class: 'tema' },
+      h('div', { class: 'fila fila-tema' }, h('span', { class: 'nombre' }, t.title), h('span', { class: 'acc' },
+        h('button', { title: 'Subir', onclick: () => mover(s.topics, ti, -1) }, '↑'),
+        h('button', { title: 'Renombrar', onclick: () => renombrar(t) }, '✎'),
+        h('button', { title: 'Borrar tema', onclick: () => { if (confirm(`¿Borrar el tema «${t.title}» y sus artifacts?`)) { s.topics.splice(ti, 1); guardar(); refrescar(); } } }, '🗑'))),
+      t.artifacts.map((a, ai) => h('div', { class: `fila fila-art ${a.id === artId ? 'sel' : ''}`, onclick: () => seleccionarArt(a.id) },
+        h('span', { class: 'nombre', title: a.title }, a.title), h('span', { class: `chip ${a.kind}` }, a.kind === 'theory' ? 'teoría' : 'práctica'),
+        h('span', { class: 'acc' },
+          h('button', { title: 'Subir', onclick: (e) => { e.stopPropagation(); mover(t.artifacts, ai, -1); } }, '↑'),
+          h('button', { title: 'Duplicar', onclick: (e) => { e.stopPropagation(); duplicarArt(t, a); } }, '⧉'),
+          h('button', { title: 'Borrar', onclick: (e) => { e.stopPropagation(); borrarArt(t, ai); } }, '🗑')))),
+      h('div', { class: 'anadir', onclick: () => galeria(t) }, '+ Artifact'))),
+    h('div', { class: 'anadir', style: 'padding-left:6px', onclick: () => { const n = prompt('Nombre del tema'); if (n) { s.topics.push({ id: uid('top'), title: n, artifacts: [] }); guardar(); refrescar(); } } }, '+ Tema'))));
+}
+function renombrar(x) { const n = prompt('Nuevo nombre', x.title); if (n) { x.title = n; guardar(); refrescar(); } }
+function mover(lista, i, d) { const j = i + d; if (j < 0 || j >= lista.length) return; [lista[i], lista[j]] = [lista[j], lista[i]]; guardar(); refrescar(); }
+function seleccionarArt(id) { propuesta = null; artId = id; pi = 0; paso = 0; objSel = null; if (modoLienzo !== 'editor') alternarPrueba(); refrescar(); iniciarPlayer(); }
+function duplicarArt(t, a) {
+  const copia = structuredClone(a); copia.id = uid('art'); copia.document.id = copia.id; copia.title = copia.document.title = `${a.title} (copia)`;
+  t.artifacts.splice(t.artifacts.indexOf(a) + 1, 0, copia); guardar(); seleccionarArt(copia.id);
+}
+function borrarArt(t, i) {
+  if (!confirm(`¿Borrar «${t.artifacts[i].title}»?`)) return;
+  const [quitado] = t.artifacts.splice(i, 1);
+  if (quitado.id === artId) artId = todosTemas().flatMap((x) => x.artifacts)[0]?.id ?? null;
+  guardar(); refrescar(); iniciarPlayer();
+}
+export function anadirArtifact(tema, documento) {
+  documento.id = uid('art');
+  tema.artifacts.push({ id: documento.id, title: documento.title, kind: documento.kind, document: documento });
+  guardar(); seleccionarArt(documento.id);
+}
+
+function galeria(tema) {
+  const vacio = () => ({
+    format: FORMATO, id: '', title: 'Nuevo artifact', kind: 'theory', concepts: [], language: 'python', completion: 'all_screens', hints: [],
+    screens: [{ id: 's1', layout: 'simple', objects: [{ id: 'h1', type: 'title', zone: 'main', content: 'Nuevo artifact' }], steps: [], rules: [] }],
+  });
+  const pedido = h('textarea', { rows: 2, placeholder: 'Ej.: una traza de un bucle que cuente los pares de una lista, con una pregunta a mitad' });
+  const crearIA = () => { const t = pedido.value.trim(); if (!t) return pedido.focus(); cerrarModal(); ia.crear(tema, t); };
+  pedido.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); crearIA(); } };
+  abrirModal(`Nuevo artifact en «${tema.title}»`, h('div', { class: 'galeria' },
+    h('div', { class: 'crear-ia' }, h('strong', {}, '✦ Descríbelo y la IA lo crea'), pedido,
+      h('div', { class: 'botones' }, h('button', { class: 'ia', onclick: crearIA }, 'Crear con IA'), h('span', { class: 'ayuda' }, 'Verás la propuesta en el lienzo antes de añadirla.'))),
+    h('div', { class: 'galeria-sep' }, 'o empieza desde una plantilla'),
+    h('button', { onclick: () => { cerrarModal(); anadirArtifact(tema, vacio()); } }, h('strong', {}, 'Lienzo en blanco'), h('small', {}, 'Una pantalla simple con un título.')),
+    PLANTILLAS.map((p) => h('button', { onclick: async () => { cerrarModal(); anadirArtifact(tema, await cargarPlantilla(p.archivo)); } }, h('strong', {}, p.nombre), h('small', {}, p.descripcion)))));
+}
+
+function pintarPantallas() {
+  const c = $('#pantallas');
+  if (!doc()) return c.replaceChildren(h('span', { class: 'vacio' }, 'Crea o elige un artifact en el árbol.'));
+  c.replaceChildren(
+    ...docVisible().screens.map((s, i) => h('button', { class: `pest mini ${i === pi ? 'activa' : ''}`, onclick: () => { pi = i; paso = 0; objSel = null; refrescar(); } }, `Pantalla ${i + 1}`, h('span', { class: 'ayuda' }, ` · ${s.layout}`))),
+    h('button', { class: 'mini', title: 'Añadir pantalla', onclick: () => ejecutar('add_screen', (d) => { d.screens.splice(pi + 1, 0, { id: idLibre(d, 's'), layout: 'simple', objects: [], steps: [], rules: [] }); pi++; paso = 0; }) }, '+ Pantalla'),
+    modoLienzo === 'editor'
+      ? h('button', { class: 'btn-anadir', onclick: (e) => menuAnadir(e.currentTarget) }, '+ Añadir')
+      : h('span', { class: 'aviso-prueba' }, 'Vista de alumno · abajo ves los eventos que recibe la plataforma'));
+}
+
+const DESCRIPCION = {
+  title: 'Encabezado', text: 'Párrafo de explicación', note: 'Aviso, pista o idea clave', code: 'Fragmento de código',
+  variable: 'Caja con un valor', array: 'Lista de valores con índices', console: 'Salida del programa',
+  choice: 'Pregunta con opciones', blank: 'Hueco que hay que completar', parsons: 'Ordenar líneas de código',
+  find_bug: 'Señalar la línea con el error', flashcard: 'Tarjeta pregunta / respuesta',
+};
+
+// Zona natural de cada tipo: código a la izquierda, estado a la derecha, el resto abajo.
+function zonaPorDefecto(tipo) {
+  const zonas = LAYOUTS[pantalla().layout].zonas;
+  const pref = { code: 'left', variable: 'right', array: 'right', console: 'right', stack: 'right', trace_table: 'right' }[tipo] ?? 'bottom';
+  return zonas.includes(pref) ? pref : zonas[0];
+}
+
+function menuAnadir(boton) {
+  document.querySelector('.menu-anadir')?.remove();
+  const buscar = h('input', { type: 'search', placeholder: 'Buscar…', 'aria-label': 'Buscar objeto' });
+  const cuerpo = h('div', { class: 'menu-cuerpo' });
+  const menu = h('div', { class: 'menu-anadir', role: 'menu' }, buscar, cuerpo, h('div', { class: 'menu-pie' }, 'Clic para añadir en su zona · o arrástralo al lienzo'));
+  const cerrar = () => { menu.remove(); removeEventListener('pointerdown', fuera, true); };
+  const fuera = (e) => { if (!menu.contains(e.target) && e.target !== boton) cerrar(); };
+  const pintar = () => {
+    const q = buscar.value.trim().toLowerCase();
+    cuerpo.replaceChildren(...Object.entries(FAMILIAS).map(([fam, nombre]) => {
+      const tipos = Object.entries(CATALOGO).filter(([t, d]) => d.familia === fam && d.fase < 3 && (!q || `${d.nombre} ${DESCRIPCION[t] ?? ''}`.toLowerCase().includes(q)));
+      return tipos.length ? h('div', { class: 'menu-grupo' }, h('div', { class: 'menu-titulo' }, nombre), tipos.map(([tipo, d]) => h('button', {
+        class: 'menu-item', role: 'menuitem', draggable: true,
+        ondragstart: (e) => { e.dataTransfer.setData('text/plain', `tipo:${tipo}`); e.dataTransfer.effectAllowed = 'copy'; setTimeout(cerrar); },
+        onclick: () => { cerrar(); anadirObjeto(tipo, zonaPorDefecto(tipo), siguienteTrasSeleccion(zonaPorDefecto(tipo))); },
+      }, h('span', { class: 'ico' }, ICONOS[tipo]), h('span', {}, h('strong', {}, d.nombre), h('small', {}, DESCRIPCION[tipo] ?? ''))))) : null;
+    }).filter(Boolean));
+  };
+  buscar.oninput = pintar;
+  buscar.onkeydown = (e) => { if (e.key === 'Escape') cerrar(); if (e.key === 'Enter') cuerpo.querySelector('.menu-item')?.click(); };
+  pintar();
+  const r = boton.getBoundingClientRect();
+  Object.assign(menu.style, { top: `${r.bottom + 6}px`, left: `${Math.min(r.left, innerWidth - 330)}px` });
+  document.body.append(menu);
+  addEventListener('pointerdown', fuera, true);
+  buscar.focus();
+}
+
+// Si hay un objeto seleccionado en esa zona, lo nuevo va justo detrás de él.
+function siguienteTrasSeleccion(zona) {
+  const objs = pantalla().objects;
+  const i = objs.findIndex((o) => o.id === objSel && o.zone === zona);
+  if (i < 0) return null;
+  return objs.slice(i + 1).find((o) => o.zone === zona)?.id ?? null;
+}
+
+// ---------- propuesta de la IA (vista previa en el lienzo) ----------
+function mostrarPropuesta(p) {
+  propuesta = p;
+  if (p.modo === 'crear') { objSel = null; pi = 0; paso = 0; }
+  refrescar();
+  iniciarPlayer();
+}
+function descartarPropuesta(repintar = true) {
+  propuesta = null;
+  if (repintar) { refrescar(); iniciarPlayer(); }
+}
+function aceptarPropuesta() {
+  const p = propuesta;
+  propuesta = null;
+  if (p.modo === 'editar') ejecutar('ai_edit', (d) => { Object.keys(d).forEach((k) => delete d[k]); Object.assign(d, p.doc, { id: doc().id }); });
+  else anadirArtifact(p.tema, p.doc);
+  iniciarPlayer();
+}
+function pintarPropuesta() {
+  const c = $('#propuesta');
+  $('.centro').classList.toggle('previa', !!propuesta);
+  if (!propuesta) return c.replaceChildren();
+  const p = propuesta;
+  c.replaceChildren(h('div', { class: 'propuesta-flotante', role: 'dialog', 'aria-label': 'Propuesta de la IA' },
+    h('div', { class: 'prop-cab' }, h('span', { class: 'ia-chispa' }, '✦'),
+      h('strong', {}, p.modo === 'crear' ? `Nuevo artifact para «${p.tema.title}»` : 'Propuesta de la IA'),
+      h('span', { class: 'prop-prompt', title: p.prompt }, `«${p.prompt}»`)),
+    p.errores ? h('div', { class: 'prop-error' }, `⚠ Sigue con ${p.errores.length} error(es): ${p.errores[0]}`) : null,
+    h('ul', {}, p.resumen.map((x) => h('li', {}, x))),
+    h('div', { class: 'prop-pie' },
+      h('span', { class: 'uso' }, `${p.uso.llamadas} llamada(s) · ${p.uso.entrada + p.uso.salida} tokens`),
+      h('button', { class: 'mini', onclick: () => abrirModal('JSON propuesto', h('pre', {}, JSON.stringify(p.doc, null, 2))) }, 'JSON'),
+      h('button', { class: 'mini', onclick: () => descartarPropuesta() }, 'Descartar'),
+      h('button', { class: 'mini ia', onclick: aceptarPropuesta }, p.errores ? 'Aceptar igualmente' : p.modo === 'crear' ? 'Añadir al tema' : 'Aceptar'))));
+}
+
+// Coloca el objeto en la zona, justo antes de "antesDe" (o al final de esa zona).
+// El orden dentro de una zona es el orden de la lista objects.
+function colocar(objetos, o, zona, antesDe) {
+  const i = objetos.indexOf(o);
+  if (i >= 0) objetos.splice(i, 1);
+  o.zone = zona;
+  const j = antesDe ? objetos.findIndex((x) => x.id === antesDe) : -1;
+  if (j >= 0) return objetos.splice(j, 0, o);
+  const ultimo = objetos.map((x) => x.zone).lastIndexOf(zona);
+  objetos.splice(ultimo >= 0 ? ultimo + 1 : objetos.length, 0, o);
+}
+
+function moverObjeto(id, zona, antesDe) {
+  if (paso > 0) return;
+  ejecutar('move_object', (d) => {
+    const s = d.screens[pi];
+    const o = s.objects.find((x) => x.id === id);
+    if (!o || !LAYOUTS[s.layout].zonas.includes(zona)) return false;
+    colocar(s.objects, o, zona, antesDe);
+    objSel = id;
+  });
+}
+
+function anadirObjeto(tipo, zona, antesDe = null) {
+  const codigo = pantalla().objects.find((o) => o.type === 'code');
+  if (tipo === 'find_bug' && !codigo) return alert('Añade primero un objeto Código: el bug se señala en él.');
+  ejecutar('add_object', (d) => {
+    const s = d.screens[pi];
+    const prefijo = { code: 'c', variable: 'v', array: 'a', console: 'k', choice: 'q', blank: 'b', parsons: 'p', find_bug: 'f', flashcard: 'fc', note: 'n', title: 'h', text: 'x' }[tipo] ?? tipo.slice(0, 2);
+    const id = idLibre(d, prefijo);
+    const o = objetoNuevo(tipo, id, zona);
+    if (tipo === 'find_bug') { delete o.zone; o.in = codigo.id; }
+    if (paso > 0) o.visible = false; // si se graba un paso, aparece en ese paso
+    if (o.zone) colocar(s.objects, o, zona, antesDe); else s.objects.push(o);
+    if (paso > 0) s.steps[paso - 1].changes.push({ object: id, property: 'visible', value: true });
+    objSel = id;
+  });
+}
+
+function pintarTira() {
+  const c = $('#tira');
+  if (!doc()) return c.replaceChildren();
+  const s = pantalla();
+  const pasos = s.steps ?? [];
+  const pasoBtn = (k, texto, extra = '') => h('button', { class: `paso mini ${paso === k ? 'activo' : ''} ${extra}`, onclick: () => { paso = k; refrescar(); } }, texto);
+  c.replaceChildren(
+    pasoBtn(0, 'Estado inicial'),
+    ...pasos.map((p, i) => pasoBtn(i + 1, `${i + 1}${p.narration ? ` · ${p.narration}` : ''}`, p.waitFor ? 'pregunta' : '')),
+    h('button', { class: 'mini', title: 'Añadir un paso después del actual', onclick: () => ejecutar('add_step', (d) => {
+      const st = d.screens[pi].steps ??= [];
+      st.splice(paso, 0, { id: idLibre(d, 't'), origin: 'manual', changes: [] });
+      paso++;
+    }) }, '+ Paso'),
+    h('button', { class: 'mini', disabled: true, title: 'Ejecuta el código con Pyodide y crea un paso por línea (fase 2)' }, '⟳ Generar pasos desde el código'),
+    h('span', { class: `estado-grab ${paso > 0 ? 'rec' : ''}` }, paso > 0 ? `● Grabando el paso ${paso}: lo que cambies se guarda en este paso` : 'Editando el estado inicial'));
+}
+
+function pintarValidez() {
+  const v = $('#validez');
+  if (!doc()) return v.replaceChildren();
+  const err = validar(docVisible());
+  v.className = `validez ${err.length ? 'mal' : 'ok'}`;
+  v.textContent = err.length ? `⚠ ${err.length} error${err.length > 1 ? 'es' : ''}` : '✓ Válido';
+  v.onclick = err.length ? () => abrirModal('Errores de validación', h('ul', {}, err.map((e) => h('li', {}, e)))) : null;
+}
+
+// ---------- inspector ----------
+function campo(prop, valor, alCambiar, { objetos = [], deshabilitado = false } = {}) {
+  const etiqueta = prop.label ?? prop.name;
+  const ayuda = prop.ayuda ? h('span', { class: 'ayuda' }, prop.ayuda) : null;
+  switch (prop.kind) {
+    case 'bool':
+      return h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!valor, disabled: deshabilitado, onchange: (e) => alCambiar(e.target.checked) }), etiqueta);
+    case 'enum':
+      return h('label', {}, etiqueta, h('select', { disabled: deshabilitado, onchange: (e) => alCambiar(e.target.value) }, prop.options.map((o) => h('option', { value: o, selected: o === valor }, o))));
+    case 'ref': {
+      const candidatos = objetos.filter((o) => !prop.refTipo || o.type === prop.refTipo);
+      return h('label', {}, etiqueta, h('select', { disabled: deshabilitado, onchange: (e) => alCambiar(e.target.value || null) },
+        h('option', { value: '' }, '(ninguno)'), candidatos.map((o) => h('option', { value: o.id, selected: o.id === valor }, `${o.id} · ${CATALOGO[o.type]?.nombre}`))));
+    }
+    case 'numero': case 'entero':
+      return h('label', {}, etiqueta, h('input', { type: 'number', step: prop.kind === 'entero' ? 1 : 'any', value: valor ?? '', disabled: deshabilitado,
+        oninput: (e) => alCambiar(e.target.value === '' ? (prop.nullable ? null : 0) : Number(e.target.value)) }));
+    case 'markdown': case 'codigo': {
+      const ta = h('textarea', { class: prop.kind === 'codigo' ? 'mono' : '', rows: prop.kind === 'codigo' ? 6 : 3, disabled: deshabilitado, spellcheck: prop.kind !== 'codigo', oninput: (e) => alCambiar(e.target.value) });
+      ta.value = valor ?? '';
+      return h('label', {}, etiqueta, ta, ayuda);
+    }
+    case 'lista': case 'json': {
+      const ta = h('textarea', { class: 'mono', rows: Math.min(8, Math.max(2, JSON.stringify(valor ?? null, null, 1).split('\n').length)), disabled: deshabilitado });
+      ta.value = valor === undefined ? '' : JSON.stringify(valor, null, 1);
+      ta.oninput = () => {
+        try {
+          const v = ta.value.trim() === '' ? (prop.kind === 'lista' ? [] : null) : JSON.parse(ta.value);
+          if (prop.kind === 'lista' && !Array.isArray(v)) throw new Error();
+          ta.classList.remove('invalido'); alCambiar(v);
+        } catch { ta.classList.add('invalido'); }
+      };
+      return h('label', {}, etiqueta, ta, ayuda);
+    }
+    default:
+      return h('label', {}, etiqueta, h('input', { value: valor ?? '', disabled: deshabilitado, oninput: (e) => alCambiar(e.target.value) }), ayuda);
+  }
+}
+
+function pintarInspector() {
+  const c = $('#inspector');
+  if (!doc()) return c.replaceChildren(h('p', { class: 'vacio' }, 'Nada seleccionado.'));
+  if (modoLienzo !== 'editor') return c.replaceChildren(h('p', { class: 'vacio' }, 'Estás probando el artifact como alumno. Pulsa «◼ Volver al editor» para seguir editando.'));
+  if (propuesta) return c.replaceChildren(h('p', { class: 'vacio' }, '✦ Estás viendo la propuesta de la IA en el lienzo. Puedes moverte por sus pasos; acéptala o descártala para seguir editando.'));
+  const s = pantalla();
+  const estado = estadoPantalla(s, paso);
+  const o = objSel && s.objects.find((x) => x.id === objSel);
+  const partes = [];
+  if (paso > 0) partes.push(h('div', { class: 'grabando-aviso' }, `● Grabando el paso ${paso}. Los cambios se guardan como cambios de este paso (no en el estado inicial).`));
+
+  if (o) {
+    const actual = estado.get(o.id);
+    const cambiosPaso = paso > 0 ? new Set(s.steps[paso - 1].changes.filter((x) => x.object === o.id).map((x) => x.property)) : new Set();
+    const def = CATALOGO[o.type];
+    partes.push(
+      h('h3', { class: 'cab-obj' }, h('span', { class: 'ico' }, ICONOS[o.type]), def.nombre, h('span', { class: 'tipo' }, o.id)),
+      h('div', { class: 'botones' },
+        h('button', { class: 'mini', onclick: () => { objSel = null; aPlayer({ type: 'select', object: null }); pintarInspector(); ia?.actualizar(); } }, '← Pantalla'),
+        h('button', { class: 'mini btn-ia', title: 'Pide a la IA cambios sobre este objeto', onclick: () => ia.abrir() }, '✦ Mejorar con IA'),
+        h('button', { class: 'mini', disabled: paso > 0, onclick: () => ejecutar('duplicate_object', (d) => { const sc = d.screens[pi]; const copia = { ...structuredClone(o), id: idLibre(d, o.id.replace(/\d+$/, '')) }; sc.objects.splice(sc.objects.indexOf(sc.objects.find((x) => x.id === o.id)) + 1, 0, copia); objSel = copia.id; }) }, 'Duplicar'),
+        h('button', { class: 'mini peligro', onclick: () => ejecutar('remove_object', (d) => borrarObjeto(d.screens[pi], o.id)) }, 'Borrar')),
+      o.in != null ? null : campo({ name: 'zone', kind: 'enum', options: LAYOUTS[s.layout].zonas, label: 'Zona' }, o.zone, (v) => ejecutar('set_property', (d) => { d.screens[pi].objects.find((x) => x.id === o.id).zone = v; }), { deshabilitado: paso > 0 }),
+      ...camposObjeto(o, actual, cambiosPaso, s));
+  } else {
+    if (paso > 0) partes.push(...inspectorPaso(s));
+    partes.push(...inspectorPantalla(s), ...inspectorArtifact());
+    partes.push(h('div', { class: 'atajos' }, '⌨ ', h('kbd', {}, 'Doble clic'), ' editar en el lienzo · ', h('kbd', {}, 'Supr'), ' borrar · ', h('kbd', {}, 'Ctrl+D'), ' duplicar · ',
+      h('kbd', {}, '←'), h('kbd', {}, '→'), ' pasos · ', h('kbd', {}, '+'), ' nuevo paso · ', h('kbd', {}, 'Esc'), ' deseleccionar · ', h('kbd', {}, 'Ctrl+Z'), ' deshacer'));
+  }
+  c.replaceChildren(...partes.filter(Boolean));
+}
+
+// Campos del objeto, agrupados: contenido · aspecto · avanzado (JSON).
+function camposObjeto(o, actual, cambiosPaso, s) {
+  const contenido = []; const aspecto = []; const avanzado = [];
+  for (const p of propsDe(o.type)) {
+    const valor = actual[p.name] ?? (p.name === 'visible' ? true : undefined);
+    const alCambiar = (v) => cambiarPropiedad(o.id, p.name, v, `${o.id}.${p.name}.${paso}`);
+    let el = AVANZADAS.has(p.name) ? null : campoEspecial(o, p, valor, alCambiar, { objetos: s.objects, cambiarVarias: (c) => cambiarVarias(o.id, c, `${o.id}.varias.${paso}`) });
+    if (el === false) continue;
+    const especial = !!el;
+    el ??= campo(p, valor, alCambiar, { objetos: s.objects });
+    if (cambiosPaso.has(p.name)) {
+      el.prepend(h('span', { class: 'marca-paso', title: 'Esta propiedad cambia en este paso' }, '● cambia en este paso'));
+      el.append(h('button', { class: 'mini', onclick: (e) => { e.preventDefault(); ejecutar('remove_step_change', (d) => { const st = d.screens[pi].steps[paso - 1]; st.changes = st.changes.filter((x) => !(x.object === o.id && x.property === p.name)); }); } }, 'Quitar el cambio de este paso'));
+    }
+    if (['visible', 'emphasis'].includes(p.name)) aspecto.push(el);
+    else if (AVANZADAS.has(p.name) || (!especial && ['lista', 'json'].includes(p.kind))) avanzado.push(el);
+    else contenido.push(el);
+  }
+  const seccion = (titulo, els, abierta) => (els.length ? h('details', { class: 'seccion', open: abierta }, h('summary', {}, titulo), ...els) : null);
+  return [
+    ...contenido,
+    seccion('Aspecto y visibilidad', aspecto, paso > 0 || cambiosPaso.has('visible') || cambiosPaso.has('emphasis')),
+    seccion('Avanzado', avanzado, false),
+    h('p', { class: 'ayuda' }, ['title', 'text', 'note', 'code', 'choice', 'flashcard'].includes(o.type) ? '✎ Doble clic en el lienzo para editar el texto ahí mismo.' : ''),
+  ];
+}
+
+function borrarObjeto(s, id) {
+  s.objects = s.objects.filter((x) => x.id !== id);
+  for (const p of s.steps ?? []) { p.changes = p.changes.filter((x) => x.object !== id); if (p.waitFor === id) delete p.waitFor; }
+  s.rules = (s.rules ?? []).filter((r) => r.when?.object !== id).map((r) => ({ ...r, do: r.do.filter((a) => String(a.object ?? '').split('#')[0] !== id) }));
+  for (const o of s.objects) {
+    if (o.type === 'code') { o.bindings = (o.bindings ?? []).filter((b) => b.object !== id); if (o.output === id) o.output = null; }
+    if (o.in === id) s.objects = s.objects.filter((x) => x !== o);
+  }
+  objSel = null;
+}
+
+function inspectorPaso(s) {
+  const p = s.steps[paso - 1];
+  const upd = (fn, grupo) => ejecutar('set_step', (d) => fn(d.screens[pi].steps[paso - 1]), { grupo, sinInspector: !!grupo });
+  return [
+    h('h3', {}, `Paso ${paso}`, h('span', { class: 'tipo' }, `${p.id} · ${p.origin ?? 'manual'}`)),
+    campo({ name: 'narration', kind: 'texto', label: 'Narración (barra inferior)' }, p.narration, (v) => upd((st) => { if (v) st.narration = v; else delete st.narration; }, `${p.id}.narr`)),
+    campo({ name: 'waitFor', kind: 'ref', label: 'Convertir en pregunta: esperar a que se resuelva', nullable: true }, p.waitFor, (v) => upd((st) => { if (v) st.waitFor = v; else delete st.waitFor; }), { objetos: s.objects.filter((o) => esInteractivo(o.type)) }),
+    h('div', { class: 'ayuda' }, p.changes.length ? `Cambios: ${p.changes.map((c) => `${c.object}.${c.property} = ${JSON.stringify(c.value)}`).join(' · ')}` : 'Este paso aún no cambia nada: selecciona un objeto en el lienzo y edítalo.'),
+    h('div', { class: 'botones' },
+      h('button', { class: 'mini', disabled: paso === 1, onclick: () => ejecutar('move_step', (d) => { const st = d.screens[pi].steps; [st[paso - 2], st[paso - 1]] = [st[paso - 1], st[paso - 2]]; paso--; }) }, '← Mover'),
+      h('button', { class: 'mini', disabled: paso === s.steps.length, onclick: () => ejecutar('move_step', (d) => { const st = d.screens[pi].steps; [st[paso], st[paso - 1]] = [st[paso - 1], st[paso]]; paso++; }) }, 'Mover →'),
+      h('button', { class: 'mini peligro', onclick: () => ejecutar('remove_step', (d) => {
+        const sc = d.screens[pi]; const [quitado] = sc.steps.splice(paso - 1, 1);
+        sc.rules = (sc.rules ?? []).filter((r) => r.when?.if?.step !== quitado.id).map((r) => ({ ...r, do: r.do.filter((a) => a.step !== quitado.id) }));
+        paso--;
+      }) }, 'Borrar paso')),
+  ];
+}
+
+function inspectorPantalla(s) {
+  const interactivos = s.objects.filter((o) => esInteractivo(o.type));
+  return [
+    h('h3', {}, `Pantalla ${pi + 1}`, h('span', { class: 'tipo' }, s.id)),
+    campo({ name: 'layout', kind: 'enum', options: Object.keys(LAYOUTS), label: 'Layout' }, s.layout, (v) => ejecutar('set_layout', (d) => {
+      const sc = d.screens[pi]; sc.layout = v;
+      const zonas = LAYOUTS[v].zonas;
+      for (const o of sc.objects) if (o.zone && !zonas.includes(o.zone)) o.zone = zonas[0]; // recoloca lo que no cabe
+    })),
+    h('div', { class: 'ayuda' }, LAYOUTS[s.layout].uso),
+    h('div', { class: 'botones' },
+      h('button', { class: 'mini', onclick: () => ejecutar('duplicate_screen', (d) => {
+        const copia = structuredClone(d.screens[pi]); copia.id = idLibre(d, 's');
+        const mapa = new Map(); for (const o of copia.objects) { const nid = idLibre(d, o.id.replace(/\d+$/, '')); mapa.set(o.id, nid); o.id = nid; d.screens[pi].objects.push({ id: nid }); }
+        d.screens[pi].objects = d.screens[pi].objects.filter((o) => o.type);
+        const cambiar = (x) => mapa.get(x) ?? x;
+        for (const o of copia.objects) { if (o.in) o.in = cambiar(o.in); if (o.output) o.output = cambiar(o.output); (o.bindings ?? []).forEach((b) => { b.object = cambiar(b.object); }); if (o.source) o.source = o.source.replace(/\{\{(\w+)\}\}/g, (_, x) => `{{${cambiar(x)}}}`); }
+        for (const p of copia.steps ?? []) { p.id = `${copia.id}_${p.id}`; p.changes.forEach((c) => { c.object = cambiar(c.object); }); if (p.waitFor) p.waitFor = cambiar(p.waitFor); }
+        copia.rules = [];
+        d.screens.splice(pi + 1, 0, copia); pi++;
+      }) }, 'Duplicar pantalla'),
+      h('button', { class: 'mini peligro', disabled: doc().screens.length < 2, onclick: () => ejecutar('remove_screen', (d) => { d.screens.splice(pi, 1); pi = Math.max(0, pi - 1); }) }, 'Borrar pantalla')),
+    h('h3', {}, 'Reglas', h('span', { class: 'tipo' }, 'cuando… haz…')),
+    ...(s.rules ?? []).map((r, i) => h('div', { class: 'regla' }, h('span', {}, describirRegla(r)),
+      h('button', { class: 'mini', onclick: () => ejecutar('remove_rule', (d) => { d.screens[pi].rules.splice(i, 1); }) }, '✕'))),
+    constructorRegla(s, interactivos),
+  ];
+}
+
+function describirRegla(r) {
+  const cond = r.when.if == null ? '' : typeof r.when.if === 'string' ? ` (${r.when.if})` : ` (${Object.entries(r.when.if).map(([k, v]) => `${k}=${v}`).join(', ')})`;
+  return `Cuando ${r.when.event}${r.when.object ? ` en ${r.when.object}` : ''}${cond} → ${r.do.map((a) => `${a.action}${a.object ? ` ${a.object}` : ''}${a.step ? ` ${a.step}` : ''}${a.screen ? ` ${a.screen}` : ''}`).join(', ')}`;
+}
+
+function constructorRegla(s, interactivos) {
+  const ev = h('select', {}, EVENTOS_REGLA.map((e) => h('option', { value: e }, e)));
+  const obj = h('select', {}, h('option', { value: '' }, '(cualquiera)'), s.objects.map((o) => h('option', { value: o.id }, o.id)));
+  const cond = h('select', {}, ['', 'correct', 'incorrect', 'option', 'misconception', 'step'].map((c) => h('option', { value: c }, c || '(siempre)')));
+  const condValor = h('input', { placeholder: 'valor', style: 'width:90px' });
+  const acc = h('select', {}, ACCIONES_REGLA.filter((a) => !['run', 'generate_trace', 'set'].includes(a)).map((a) => h('option', { value: a }, a)));
+  const destino = h('select');
+  const pintarDestino = () => {
+    const a = acc.value;
+    const opciones = ['show', 'hide', 'highlight'].includes(a) ? s.objects.map((o) => o.id) : a === 'go_to_step' ? (s.steps ?? []).map((p) => p.id) : a === 'go_to_screen' ? doc().screens.map((x) => x.id) : [];
+    destino.replaceChildren(...opciones.map((x) => h('option', { value: x }, x)));
+    destino.hidden = !opciones.length;
+  };
+  acc.onchange = pintarDestino; pintarDestino();
+  if (interactivos[0]) { ev.value = 'answer'; obj.value = interactivos[0].id; }
+  return h('div', { class: 'constructor' },
+    h('div', { class: 'fila2' }, 'Cuando', ev, 'en', obj),
+    h('div', { class: 'fila2' }, 'si', cond, condValor),
+    h('div', { class: 'fila2' }, 'haz', acc, destino),
+    h('button', { class: 'mini', onclick: () => {
+      const regla = { when: { event: ev.value }, do: [{ action: acc.value }] };
+      if (obj.value) regla.when.object = obj.value;
+      if (cond.value === 'correct' || cond.value === 'incorrect') regla.when.if = cond.value;
+      else if (cond.value) regla.when.if = { [cond.value]: condValor.value.trim() };
+      const a = regla.do[0];
+      if (['show', 'hide', 'highlight'].includes(a.action)) a.object = destino.value;
+      if (a.action === 'go_to_step') a.step = destino.value;
+      if (a.action === 'go_to_screen') a.screen = destino.value;
+      ejecutar('add_rule', (d) => { (d.screens[pi].rules ??= []).push(regla); });
+    } }, '+ Añadir regla'));
+}
+
+function inspectorArtifact() {
+  const d = doc();
+  const upd = (fn, grupo) => ejecutar('set_artifact', (x) => fn(x), { grupo, sinInspector: !!grupo });
+  const pistas = h('textarea', { rows: 3, oninput: (e) => upd((x) => { x.hints = e.target.value.split('\n').filter((l) => l.trim()).map((text, i) => ({ level: i + 1, text })); }, 'hints') });
+  pistas.value = (d.hints ?? []).map((p) => p.text).join('\n');
+  return [
+    h('h3', {}, 'Artifact', h('span', { class: 'tipo' }, d.id)),
+    campo({ name: 'title', kind: 'texto', label: 'Título' }, d.title, (v) => upd((x) => { x.title = v; }, 'title')),
+    campo({ name: 'kind', kind: 'enum', options: ['theory', 'practice'], label: 'Tipo' }, d.kind, (v) => upd((x) => { x.kind = v; })),
+    campo({ name: 'completion', kind: 'enum', options: ['all_screens', 'all_interactives_solved', 'last_screen'], label: 'Se completa cuando…' }, d.completion ?? 'all_screens', (v) => upd((x) => { x.completion = v; })),
+    campo({ name: 'concepts', kind: 'texto', label: 'Conceptos (separados por comas)' }, (d.concepts ?? []).join(', '), (v) => upd((x) => { x.concepts = v.split(',').map((c) => c.trim()).filter(Boolean); }, 'concepts')),
+    h('label', {}, 'Pistas generales (una por línea, de más vaga a más concreta)', pistas),
+  ];
+}
+
+// ---------- modo prueba ----------
+function alternarPrueba() {
+  modoLienzo = modoLienzo === 'editor' ? 'preview' : 'editor';
+  $('#probar').textContent = modoLienzo === 'editor' ? '▶ Probar como alumno' : '◼ Volver al editor';
+  $('#eventos').hidden = modoLienzo === 'editor';
+  $('#eventos').replaceChildren(h('div', {}, '# eventos que el player envía a la plataforma'));
+  iniciarPlayer();
+  refrescar();
+}
+
+// ---------- modal ----------
+export function abrirModal(titulo, contenido) { $('#modal-titulo').textContent = titulo; $('#modal-cuerpo').replaceChildren(contenido); $('#modal').showModal(); }
+export function cerrarModal() { $('#modal').close(); }
+
+// ---------- arranque ----------
+$('#deshacer').onclick = deshacer;
+$('#rehacer').onclick = rehacer;
+$('#probar').onclick = alternarPrueba;
+$('#ver-json').onclick = () => doc() && abrirModal('JSON del artifact (solo para depurar)', h('pre', {}, JSON.stringify(doc(), null, 2)));
+$('#reset').onclick = async () => { if (confirm('¿Borrar todo lo guardado y volver a los ejemplos?')) { localStorage.removeItem(CLAVE); datos = await semilla(); artId = todosTemas()[0].artifacts[0].id; historiales.clear(); seleccionarArt(artId); } };
+// Atajos: también llegan desde el lienzo (el player reenvía las teclas en modo editor).
+function atajo({ key, ctrl, shift }) {
+  if (modoLienzo !== 'editor' || !doc()) return false;
+  const k = key.toLowerCase();
+  if (ctrl && k === 'z') { if (shift) rehacer(); else deshacer(); return true; }
+  if (ctrl && k === 'y') { rehacer(); return true; }
+  if (ctrl && k === 'd' && objSel && paso === 0) {
+    const o = pantalla().objects.find((x) => x.id === objSel);
+    ejecutar('duplicate_object', (d) => { const sc = d.screens[pi]; const copia = { ...structuredClone(o), id: idLibre(d, o.id.replace(/\d+$/, '')) }; sc.objects.splice(sc.objects.findIndex((x) => x.id === o.id) + 1, 0, copia); objSel = copia.id; });
+    return true;
+  }
+  if (ctrl) return false;
+  if ((key === 'Delete' || key === 'Backspace') && objSel) { ejecutar('remove_object', (d) => borrarObjeto(d.screens[pi], objSel)); return true; }
+  if (key === 'Escape') { objSel = null; aPlayer({ type: 'select', object: null }); pintarInspector(); return true; }
+  if (key === 'ArrowRight' && paso < (pantalla().steps?.length ?? 0)) { paso++; refrescar(); return true; }
+  if (key === 'ArrowLeft' && paso > 0) { paso--; refrescar(); return true; }
+  if (key === '+' ) { ejecutar('add_step', (d) => { const st = d.screens[pi].steps ??= []; st.splice(paso, 0, { id: idLibre(d, 't'), origin: 'manual', changes: [] }); paso++; }); return true; }
+  return false;
+}
+addEventListener('keydown', (e) => {
+  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) || $('#modal').open) return;
+  if (atajo({ key: e.key, ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey })) e.preventDefault();
+});
+
+ia = montarIA($('#ia-barra'), {
+  documento: doc,
+  seleccion: () => (objSel ? pantalla()?.objects.find((o) => o.id === objSel) ?? null : null),
+  temaActual: () => buscarArt(artId).tema ?? todosTemas()[0],
+  mostrarPropuesta,
+  abrirModal,
+  cerrarModal,
+  h,
+});
+refrescar();
+// El player puede haber enviado "ready" antes de que este script escuchara: le preguntamos.
+lienzo.contentWindow?.postMessage({ type: 'ping' }, '*');
+lienzo.addEventListener('load', () => lienzo.contentWindow.postMessage({ type: 'ping' }, '*'));

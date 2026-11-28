@@ -1,0 +1,64 @@
+{
+  "format": "classroom-artifact/1",
+  "id": "art_flashcards",
+  "title": "Repaso: errores típicos",
+  "kind": "theory",
+  "concepts": [
+    "range",
+    "functions",
+    "lists"
+  ],
+  "language": "python",
+  "completion": "all_screens",
+  "hints": [],
+  "screens": [
+    {
+      "id": "s1",
+      "layout": "card",
+      "objects": [
+        {
+          "id": "fc1",
+          "type": "flashcard",
+          "zone": "center",
+          "front": "¿Qué números produce `range(3)`?",
+          "back": "0, 1 y 2",
+          "selfAssessment": true
+        }
+      ],
+      "steps": [],
+      "rules": []
+    },
+    {
+      "id": "s2",
+      "layout": "card",
+      "objects": [
+        {
+          "id": "fc2",
+          "type": "flashcard",
+          "zone": "center",
+          "front": "¿Qué devuelve una función sin `return`?",
+          "back": "`None`",
+          "selfAssessment": true
+        }
+      ],
+      "steps": [],
+      "rules": []
+    },
+    {
+      "id": "s3",
+      "layout": "card",
+      "objects": [
+        {
+          "id": "fc3",
+          "type": "flashcard",
+          "zone": "center",
+          "front": "Índice del último elemento de una lista de *n* elementos",
+          "back": "`n - 1`",
+          "selfAssessment": true
+        }
+      ],
+      "steps": [],
+      "rules": []
+    }
+  ]
+}

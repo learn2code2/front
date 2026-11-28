@@ -44,6 +44,26 @@ operaciones y acceso a `datos`). Un intérprete acotado comprueba varias
 entradas sin ejecutar código en el entorno de la página. Los exámenes son
 actividades locales de práctica.
 
+## Editor de contenidos
+
+En [localhost:5173/editor](http://localhost:5173/editor) (enlace **Editor** de la cabecera) el profe crea
+asignaturas, temas y artifacts sin escribir HTML ni código. Cada artifact es un documento JSON
+(`classroom-artifact/1`, ver `ARTIFACT_SPEC.md`) que dibuja un único player.
+
+| Ruta | Qué hay |
+| --- | --- |
+| `public/aula/schema/` | catálogo de objetos, validador y estado en cada paso |
+| `public/aula/player/` | `player.html`: pinta cualquier artifact (en un iframe) |
+| `public/aula/editor/` | el editor: árbol, lienzo, paleta, inspector, pasos, reglas e IA |
+| `public/aula/examples/` | artifacts de ejemplo, que también son las plantillas |
+| `src/pages/EditorPage.tsx` | la ruta `/editor` dentro de la app |
+
+- Doble clic en el lienzo para editar textos, código y opciones; arrastrar para mover entre zonas.
+- Modo grabación: elige un paso en la tira inferior y lo que cambies se guarda como cambio de ese paso.
+- «Probar como alumno» abre el player en modo vista previa y muestra los eventos que recibiría la plataforma.
+- La IA (⚙ para poner una clave de OpenAI) se llama desde el navegador **solo para probar**; en producción va en el back.
+- Lo creado se guarda en el `localStorage` del navegador hasta que exista la API del back.
+
 ## Capturas
 
 | Archivo de memoria | Taller de puentes |
