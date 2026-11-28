@@ -1,0 +1,5 @@
+build/
+.emcache/
+result
+*.o
+juego
