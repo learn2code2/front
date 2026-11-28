@@ -1,0 +1,12 @@
+Casi: ya tienes el repositorio learn2code2/Code2Escape conectado a entire.com, pero todavía te falta activar la captura de sesiones y checkpoints (por eso te sale Capturing: 00 y No sessions yet).[github][docs.entire]
+Qué te falta ejecutar en tu terminal (1 minuto)
+Instalar Entire CLI:[github]
+macOS / Linux: curl -fsSL https://entire.com/install.sh | bash (o brew install --cask entireio/tap/entire)
+Windows (PowerShell): irm https://entire.com/install.ps1 | iex
+Iniciar sesión y activar hooks en tu repo local:[github]
+entire login
+cd Code2Escape
+entire enable
+Comprobar que ya está capturando:[github][docs.entire]
+entire status
+Al ejecutar entire enable, te pedirá elegir qué agentes de IA usáis e instalará los Git hooks. A partir del siguiente git commit y git push que hagáis trabajando con un agente, os empezarán a aparecer las sesiones y checkpoints en el panel de entire.com.[github][docs.entire]  mira que este n este rpeo activo en el main vale?
