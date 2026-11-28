@@ -1,0 +1,43 @@
+{
+  "cli_version": "0.13.5",
+  "checkpoint_id": "01M8HGGVE9W23JKT0GVPMW60SH",
+  "strategy": "manual-commit",
+  "checkpoints_count": 2,
+  "files_touched": null,
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 4287,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 699147,
+    "output_tokens": 6441,
+    "api_call_count": 15
+  },
+  "redaction": {
+    "replacements": 2,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 2,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "linked_commits": [
+    {
+      "sha": "b346772b5bfcc271ac1dd6972a8d791815115ad7",
+      "repo": "gh/learn2code2/front"
+    }
+  ]
+}
