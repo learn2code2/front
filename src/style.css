@@ -2,8 +2,10 @@
 
 :root {
   color-scheme: dark;
-  --ink: #172832;
-  --desk: #e9e7dc;
+  --ink: #14262c;
+  --desk: #e7e6dc;
+  --sea: #1d4b58;
+  --focus: #f4b942;
   --panel: #243540;
   --inset: #17272f;
   --line: #4b6268;
@@ -11,7 +13,7 @@
   --muted: #c0cdca;
   --mint: #b2d5c4;
   --gold: #efd08b;
-  --signal: #def392;
+  --signal: #d4ee7c;
   --display: "Silkscreen", monospace;
   --mono: "JetBrains Mono", monospace;
   --heading: "Space Grotesk Variable", "Inter", sans-serif;
@@ -21,6 +23,7 @@
 }
 
 body { margin: 0; min-width: 320px }
+.game-shell[data-iris] { background: var(--ink); min-height: 100dvh }
 button, a { -webkit-tap-highlight-color: transparent }
 button:not(:disabled), summary { cursor: pointer }
 a { text-decoration: none; color: inherit }
@@ -143,6 +146,22 @@ input[type=radio] { accent-color: var(--gold); margin: 0 }
 .error, .success { padding: 8px; width: 100%; font-size: 12px; border-left: 3px solid #c99180; background: #49333f; color: #f9d2bf }
 .success { border-left-color: #98b89f; background: #344544; color: #d3ead5 }
 .empty-page .button { margin-top: 20px }
+
+.room-page { --panel: var(--sea); --inset: var(--ink); --line: #56757b; --gold: var(--focus) }
+.room-page :focus-visible { outline-color: var(--focus) }
+.room-page .panel { border-color: var(--ink); box-shadow: 4px 4px 0 var(--ink) }
+.room-page .panel-heading { background: var(--ink) }
+.room-page .heading-icon { color: var(--signal); background: var(--sea) }
+.room-page .phase-tabs button.active { color: var(--ink); background: var(--signal); border-bottom-color: var(--focus) }
+.room-page .button, .room-page .room-controls button {
+  color: var(--ink); background: var(--desk); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink);
+}
+.room-page .button.primary, .room-page .room-controls button.selected { background: var(--signal) }
+.room-page .button:hover:not(:disabled), .room-page .room-controls button:hover { background: #f5f2e3 }
+.room-page .button:active:not(:disabled), .room-page .room-controls button:active, .room-page .phase-tabs button:active:not(:disabled) {
+  translate: 2px 2px; box-shadow: 2px 2px 0 var(--ink);
+}
+.room-page .action-row { gap: 9px }
 
 @media (max-width: 800px) {
   .room-grid { grid-template-columns: 1fr; gap: 15px }

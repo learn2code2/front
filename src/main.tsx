@@ -1,4 +1,4 @@
-import { StrictMode, useState } from 'react'
+import { StrictMode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowLeft, Map } from 'pixelarticons/react'
@@ -9,6 +9,7 @@ import '@fontsource/inter/latin-700.css'
 import '@fontsource/jetbrains-mono/latin-400.css'
 import '@fontsource-variable/space-grotesk'
 import { AvatarEditor } from './components/AvatarEditor.tsx'
+import type { ScreenPoint } from './components/OverworldCanvas.tsx'
 import type { Avatar } from './game/avatar.ts'
 import { DEMO_ID, roomLock } from './game/worlds.ts'
 import { OverworldMap } from './pages/OverworldMap.tsx'
@@ -17,38 +18,113 @@ import { api } from './services/api.ts'
 import './style.css'
 
 const demoLink = `/play/${DEMO_ID}`
+type Enter = (href: string, point: ScreenPoint | null) => void
+type Iris = { href: string; point: ScreenPoint; opening: boolean }
 
 function Message({ title, text, href = demoLink }: { title: string; text: string; href?: string }) {
   return <main className="page empty-page"><h1>{title}</h1><p>{text}</p><a className="button primary" href={href}><ArrowLeft aria-hidden="true" /> Volver al mapa</a></main>
 }
 
-function Play({ worldId, roomId, avatar, avatarControl }: {
-  worldId: string; roomId?: string; avatar: Avatar; avatarControl: ReactNode
+function Play({ worldId, roomId, avatar, avatarControl, enter, busy }: {
+  worldId: string; roomId?: string; avatar: Avatar; avatarControl: ReactNode; enter: Enter; busy: boolean
 }) {
   const world = api.getWorld(worldId)
   const [completed, setCompleted] = useState(() => api.progress(worldId))
   if (!world) return <Message title="Mundo no encontrado" text="Abre el mundo de ejemplo para empezar a jugar." />
-  if (!roomId) return <OverworldMap world={world} completed={completed} avatar={avatar} avatarControl={avatarControl} />
+  if (!roomId) return <OverworldMap world={world} completed={completed} avatar={avatar} avatarControl={avatarControl}
+    onEnter={enter} busy={busy} />
   const mapLink = `/play/${worldId}`
   const room = world.islands.flatMap(({ rooms }) => rooms).find(({ id }) => id === roomId)
   if (!room) return <Message title="Sala no encontrada" text="Elige una sala que aparezca en el mapa." href={mapLink} />
   const lock = roomLock(world, roomId, completed)
   if (lock) return <Message title="Sala bloqueada" text={lock} href={mapLink} />
-  return <RoomView room={room} avatar={avatar} mapLink={`${mapLink}?puesto=${room.id}`}
+  return <RoomView room={room} avatar={avatar} mapLink={`${mapLink}?puesto=${room.id}`} frozen={busy}
     onComplete={() => setCompleted(api.complete(world, roomId))} />
 }
 
 function App() {
   const [avatar, setAvatar] = useState(api.avatar)
-  const { pathname } = location
+  const [route, setRoute] = useState(() => location.pathname + location.search)
+  const [iris, setIris] = useState<Iris | null>(null)
+  const frame = useRef<HTMLDivElement>(null)
+  const busy = useRef(false)
+  const focusView = useRef(false)
+  const pathname = route.split('?')[0]
   const play = /^\/play\/([a-z0-9-]{1,64})(?:\/([0-9]+-[0-9]+))?\/?$/.exec(pathname)
   const avatarControl = <AvatarEditor avatar={avatar} onChange={(value) => { api.saveAvatar(value); setAvatar(value) }} />
   const worldId = play?.[1] ?? DEMO_ID
   const roomId = play?.[2]
-  if ((pathname === '/' || play) && !roomId && api.getWorld(worldId)) {
-    return <Play worldId={worldId} avatar={avatar} avatarControl={avatarControl} />
+  function navigate(href: string) {
+    history.pushState(null, '', href)
+    focusView.current = true
+    setRoute(href)
+    window.scrollTo(0, 0)
   }
-  return <>
+
+  function enter(href: string, point: ScreenPoint | null) {
+    if (busy.current) return
+    if (!point || matchMedia('(prefers-reduced-motion: reduce)').matches || !frame.current?.animate) {
+      navigate(href)
+      return
+    }
+    busy.current = true
+    setIris({ href, point, opening: false })
+  }
+
+  useEffect(() => {
+    function onHistory() {
+      busy.current = false
+      focusView.current = true
+      setIris(null)
+      setRoute(location.pathname + location.search)
+    }
+    window.addEventListener('popstate', onHistory)
+    return () => window.removeEventListener('popstate', onHistory)
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!iris || !frame.current) return
+    const { left, top } = iris.point
+    const radius = Math.ceil(Math.hypot(Math.max(left, innerWidth - left), Math.max(top, innerHeight - top))) + 3
+    const circle = (size: number) => `circle(${size}px at ${left}px ${top}px)`
+    const animation = frame.current.animate(
+      [{ clipPath: circle(iris.opening ? 0 : radius) }, { clipPath: circle(iris.opening ? radius : 0) }],
+      { duration: iris.opening ? 210 : 250, easing: iris.opening ? 'ease-out' : 'ease-in', fill: 'both' },
+    )
+    animation.onfinish = () => {
+      if (iris.opening) {
+        busy.current = false
+        setIris(null)
+      } else {
+        navigate(iris.href)
+        setIris({ ...iris, opening: true })
+      }
+    }
+    // Si el navegador guarda esta vista en el historial, la entrada pendiente no debe reanudarse al volver.
+    const abandon = () => {
+      busy.current = false
+      setIris(null)
+    }
+    window.addEventListener('pagehide', abandon)
+    return () => {
+      animation.onfinish = null
+      animation.cancel()
+      window.removeEventListener('pagehide', abandon)
+    }
+  }, [iris])
+
+  useLayoutEffect(() => {
+    if (iris || !focusView.current) return
+    focusView.current = false
+    frame.current?.querySelector<HTMLElement>('.cartridge-scene, main h1[tabindex]')?.focus({ preventScroll: true })
+  }, [iris, route])
+
+  const game = <Play key={route} worldId={worldId} roomId={roomId} avatar={avatar}
+    avatarControl={avatarControl} enter={enter} busy={Boolean(iris)} />
+  const showingMap = (pathname === '/' || play) && !roomId && api.getWorld(worldId)
+  return <div className="game-shell" data-iris={iris ? iris.opening ? 'opening' : 'closing' : undefined}>
+    <div className="game-frame" ref={frame} inert={Boolean(iris)}>
+    {showingMap ? game : <>
     <header className="site-header">
       <div className="header-inner">
         <a className="brand" href="/" aria-label="Code2Escape, inicio">
@@ -59,9 +135,10 @@ function App() {
         {avatarControl}
       </div>
     </header>
-    {play ? <Play worldId={worldId} roomId={roomId} avatar={avatar} avatarControl={avatarControl} />
-      : <Message title="Página no encontrada" text="Vuelve al mapa para continuar." />}
-  </>
+      {play ? game : <Message title="Página no encontrada" text="Vuelve al mapa para continuar." />}
+    </>}
+    </div>
+  </div>
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)

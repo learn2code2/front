@@ -22,6 +22,11 @@ Intro o **Entrar a la sala** para abrir el puesto seleccionado. Puedes hacer la
 teoría y el taller en cualquier orden; completar ambos abre el faro y superar
 su prueba abre el puente a la siguiente isla.
 
+Las olas, el velero y sus estelas dan vida a la carta. El icono de altavoz
+activa los efectos sintetizados de paso, bloqueo y entrada; el sonido está
+apagado por defecto. Si el sistema prefiere movimiento reducido, la carta es
+estática y la entrada a la sala es directa.
+
 En las salas usa A/D, las flechas o los botones, y abre los cofres con E desde
 su baldosa. En **Vestuario** puedes poner un nombre de usuario y combinar
 tono de piel, peinado, color de pelo, atuendo y accesorio. Gira el personaje

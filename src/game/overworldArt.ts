@@ -643,7 +643,7 @@ function drawBridge(ctx: CanvasRenderingContext2D, { ends: [a, b], style }: type
   }
 }
 
-function drawSea(ctx: CanvasRenderingContext2D, left: number, top: number, width: number, height: number) {
+function drawSea(ctx: CanvasRenderingContext2D, left: number, top: number, width: number, height: number, time: number) {
   rect(ctx, '#1d4b58', left, top, width, height)
   for (let band = Math.floor(top / 27); band * 27 < top + height; band++) {
     const y = band * 27
@@ -651,21 +651,15 @@ function drawSea(ctx: CanvasRenderingContext2D, left: number, top: number, width
     const phase = ((band * 19) % 48 + 48) % 48
     for (let x = Math.floor((left - phase) / 48) * 48 + phase; x < left + width; x += 48) {
       const crest = y + ((x + band * 11) % 21 + 21) % 21
-      rect(ctx, '#326871', x, crest, 10, 1)
-      rect(ctx, '#326871', x + 4, crest + 2, 5, 1)
+      const phase = Math.floor(time / 160 + x / 96 + band) & 7
+      rect(ctx, '#326871', x + phase, crest, 10, 1)
+      rect(ctx, '#326871', x + phase + 4, crest + 2, 5, 1)
+      if (phase >= 3 && phase <= 5) rect(ctx, '#407780', x + phase + 3, crest, 3, 1)
     }
   }
 }
 
-export function drawOverworld(
-  ctx: CanvasRenderingContext2D,
-  avatar: Avatar,
-  position: { x: number; y: number; direction: number; frame: number },
-  { width, height, originX, originY }: { width: number; height: number; originX: number; originY: number },
-) {
-  ctx.save()
-  ctx.translate(originX, originY)
-  drawSea(ctx, -originX, -originY, width, height)
+export function drawTerrain(ctx: CanvasRenderingContext2D) {
   for (const bridge of bridges) drawBridge(ctx, bridge)
   islands.forEach(({ x, y, shore, color, rooms, pedestals, grove }, index) => {
     const [sand, cliff, grass, shade, light] = color
@@ -691,10 +685,47 @@ export function drawOverworld(
       else site(ctx, x + a, y + b - 6, kind, color)
     })
   })
-  rect(ctx, '#dcb786', 286, 294, 22, 4)
-  rect(ctx, '#937051', 290, 298, 15, 3)
-  pixelShape(ctx, '#f2e0b4', [[289, 291], [295, 278], [297, 278], [297, 291]])
-  pixelShape(ctx, '#d2ab83', [[299, 282], [307, 291], [299, 291]])
+}
+
+function drawBoat(ctx: CanvasRenderingContext2D, time: number) {
+  const angle = time * Math.PI * 2 / 38000
+  const x = Math.round(297 + Math.sin(angle) * 53)
+  const y = Math.round(311 - Math.cos(angle) * 13 + Math.sin(time / 630))
+  const facing = Math.cos(angle) < 0 ? -1 : 1
+  for (let i = 1; i <= 4; i++) {
+    const lag = i * .067
+    const wakeX = 297 + Math.sin(angle - lag) * 53 - facing * 11
+    const wakeY = 311 - Math.cos(angle - lag) * 13 + i % 2
+    rect(ctx, i < 3 ? '#659096' : '#3d6f78', wakeX - i, wakeY, 3 + i * 2, 1)
+  }
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.scale(facing, 1)
+  rect(ctx, '#182e39', -11, -1, 22, 4)
+  rect(ctx, '#dcb786', -11, -2, 22, 2)
+  rect(ctx, '#937051', -8, 1, 16, 2)
+  rect(ctx, '#755b45', -2, -19, 1, 17)
+  pixelShape(ctx, '#f2e0b4', [[-10, -5], [-3, -19], [-2, -5]])
+  pixelShape(ctx, '#d2ab83', [[0, -16], [9, -5], [0, -5]])
+  rect(ctx, '#d47d60', -1, -19, 5, 2)
+  ctx.restore()
+}
+
+export function drawOverworld(ctx: CanvasRenderingContext2D, terrain: HTMLCanvasElement, avatar: Avatar,
+  position: { x: number; y: number; direction: number; frame: number },
+  { width, height, originX, originY }: { width: number; height: number; originX: number; originY: number }, time: number,
+) {
+  ctx.save()
+  ctx.translate(originX, originY)
+  drawSea(ctx, -originX, -originY, width, height, time)
+  drawBoat(ctx, time)
+  ctx.drawImage(terrain, 0, 0)
+  for (const [i, [x, y, color]] of ([[357, 105, '#e4ab5e'], [164, 209, '#bee39e'], [493, 205, '#d5b6ea']] as const).entries()) {
+    const flap = (Math.floor(time / 160) + i) % 3
+    rect(ctx, '#334549', x, y - 12, 1, 12)
+    rect(ctx, color, x + 1, y - 12, 6 - flap, 2)
+    rect(ctx, color, x + 3, y - 10, 3 - flap, 1)
+  }
   drawAvatar(ctx, avatar, position.x, position.y, position.direction, position.frame)
   ctx.restore()
 }

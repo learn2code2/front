@@ -1,30 +1,31 @@
 .cartridge {
-  --cart-paper: #e7e6dc;
-  --cart-ink: #14262c;
-  --cart-sea: #1d4b58;
-  --cart-lime: #d4ee7c;
-  --cart-focus: #f4b942;
+  --cart-paper: var(--desk);
+  --cart-ink: var(--ink);
+  --cart-sea: var(--sea);
+  --cart-lime: var(--signal);
+  --cart-focus: var(--focus);
   --cart-edge: clamp(10px, 2vw, 24px);
   --cart-left: max(var(--cart-edge), env(safe-area-inset-left));
   --cart-right: max(var(--cart-edge), env(safe-area-inset-right));
   position: relative; isolation: isolate; width: 100%; height: 100vh; height: 100dvh; overflow: clip;
   color: var(--cart-ink); background: var(--cart-sea);
 }
-.cartridge :is(.cartridge-scene, .cartridge-node, .wardrobe-trigger, .station-entry, .cartridge-pad button):focus-visible {
+.cartridge :is(.cartridge-scene, .cartridge-node, .wardrobe-trigger, .station-entry, .cartridge-sound, .cartridge-pad button):focus-visible {
   outline: 2px solid var(--cart-focus); outline-offset: 3px;
 }
-.cartridge-scene, .cartridge-raster { position: absolute; inset: 0 }
+.cartridge-scene, .cartridge-raster, .cartridge-markers { position: absolute; inset: 0 }
 .cartridge-scene:focus-visible { outline-offset: -3px }
-.cartridge-raster { pointer-events: none }
+.cartridge-raster, .cartridge-markers { pointer-events: none }
+.cartridge-markers button { pointer-events: auto }
 .cartridge-top, .cartridge-dock {
   position: absolute; z-index: 1; left: var(--cart-left); right: var(--cart-right); pointer-events: none;
 }
 .cartridge-top > *, .cartridge-dock > * { pointer-events: auto }
 .cartridge-top {
   top: max(var(--cart-edge), env(safe-area-inset-top));
-  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 10px;
 }
-.cartridge-brand, .cartridge-progress, .cartridge .wardrobe-trigger, .station-card, .cartridge-keys, .cartridge-notice:not(:empty) {
+.cartridge-brand, .cartridge-progress, .cartridge .wardrobe-trigger, .cartridge-sound, .station-card, .cartridge-keys, .cartridge-notice {
   background: var(--cart-paper); border: 2px solid var(--cart-ink); box-shadow: 4px 4px 0 var(--cart-ink);
 }
 .cartridge-brand { justify-self: start; display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 5px; min-height: 48px }
@@ -39,7 +40,9 @@
 .cartridge-progress svg { width: 13px; height: 13px }
 .cartridge .wardrobe-trigger { min-height: 48px; color: var(--cart-ink); max-width: min(20vw, 202px) }
 .cartridge .wardrobe-trigger:hover { background: #f4f2e2 }
-.cartridge .wardrobe-trigger:active, .cartridge .button.station-entry:active, .cartridge-pad button:active:not(:disabled) {
+.cartridge-sound { display: grid; place-items: center; width: 42px; height: 48px }
+.cartridge-sound[aria-pressed=true] { background: var(--cart-lime) }
+.cartridge .wardrobe-trigger:active, .cartridge-sound:active, .cartridge .button.station-entry:active, .cartridge-pad button:active:not(:disabled) {
   translate: 2px 2px; box-shadow: 2px 2px 0 var(--cart-ink);
 }
 
@@ -60,8 +63,11 @@
 .cartridge-node.locked { color: #edf0df; background: #3c595c }
 .cartridge-node.done { background: #a9caa0 }
 .cartridge-node:hover { filter: brightness(1.17) }
-.cartridge-node[aria-current] { background: var(--cart-lime); color: var(--cart-ink) }
+.cartridge-node[aria-current] { background: var(--cart-lime); color: var(--cart-ink); animation: pedestal-pulse 360ms ease-out }
 .cartridge-node:active { translate: calc(-50% + 2px) calc(-50% + 2px); box-shadow: none }
+@keyframes pedestal-pulse {
+  45% { box-shadow: 2px 2px 0 var(--cart-ink), 0 0 0 4px #d4ee7c77 }
+}
 
 .cartridge-dock {
   bottom: max(var(--cart-edge), env(safe-area-inset-bottom));
@@ -86,8 +92,24 @@
 }
 .cartridge .station-entry.primary { background: var(--cart-lime) }
 .cartridge .button.station-entry:hover { background: #f3f1dd }
-.cartridge-notice { position: absolute; right: 0; bottom: calc(100% + 11px); max-width: min(318px, 100%); pointer-events: none }
-.cartridge-notice:not(:empty) { padding: 6px 8px; color: var(--cart-ink); font: 11px/1.4 var(--mono) }
+.cartridge-callout { position: absolute; z-index: 1; pointer-events: none }
+.cartridge-notice {
+  position: absolute; bottom: 9px; translate: calc(-50% + var(--callout-shift, 0px)) 0;
+  display: flex; align-items: flex-start; gap: 6px; width: max-content; max-width: 210px;
+  padding: 7px 9px; color: var(--cart-ink); font: 11px/1.4 var(--mono);
+}
+.cartridge-callout:not(:empty)::after {
+  content: ""; position: absolute; bottom: 0; left: -5px; width: 9px; height: 9px;
+  background: var(--cart-focus); border: 2px solid var(--cart-ink); rotate: 45deg;
+}
+.cartridge-callout[data-side=below] .cartridge-notice { top: 9px; bottom: auto }
+.cartridge-callout[data-side=below]::after { top: 0; bottom: auto }
+.cartridge-notice svg, .lock-shake { animation: lock-shake 180ms ease-in-out }
+.cartridge-notice svg { color: #614312; width: 13px; height: 13px }
+@keyframes lock-shake {
+  25%, 75% { translate: -2px 0 }
+  50% { translate: 2px 0 }
+}
 .cartridge-pad { display: none }
 .cartridge-pad button {
   display: grid; place-items: center; color: var(--cart-ink); background: var(--cart-paper);
@@ -122,10 +144,15 @@
   .cartridge .wardrobe-trigger canvas { width: 17px }
   .cartridge .wardrobe-trigger strong { font-size: 11px }
   .cartridge .wardrobe-trigger small { font-size: 8px }
+  .cartridge-sound { width: 32px }
+  .cartridge-sound svg { width: 16px; height: 16px }
   .cartridge-dock { gap: 8px }
   .station-card { padding: 7px 7px 9px; gap: 4px }
   .station-heading { font-size: 9px; padding: 3px 4px }
   .station-card p { font-size: 11px }
   .cartridge .station-entry { min-height: 35px; font-size: 12px }
   .island-label { font-size: 11px }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cartridge-node[aria-current], .cartridge-notice svg, .lock-shake { animation: none }
 }

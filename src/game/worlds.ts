@@ -75,9 +75,14 @@ export function canVisitIsland(world: World, roomId: string, completed: string[]
 }
 
 export function roomLock(world: World, roomId: string, completed: string[]) {
-  const island = world.islands.find(({ rooms }) => rooms.some(({ id }) => id === roomId))
-  if (!island) return 'Esa sala no aparece en el mapa.'
-  if (!canVisitIsland(world, roomId, completed)) return 'Supera la prueba del faro de la isla anterior para cruzar.'
+  const index = world.islands.findIndex(({ rooms }) => rooms.some(({ id }) => id === roomId))
+  if (index < 0) return 'Esa sala no aparece en el mapa.'
+  const island = world.islands[index]
+  const blockedBy = world.islands.slice(0, index).find(({ rooms }) => rooms.some(({ id }) => !completed.includes(id)))
+  if (blockedBy) {
+    const lighthouse = blockedBy.rooms.find(({ kind }) => kind === 'exam')
+    return lighthouse ? `Supera el faro ${lighthouse.id} para cruzar.` : 'Completa la isla anterior para cruzar.'
+  }
   const isExam = island.rooms.some(({ id, kind }) => id === roomId && kind === 'exam')
   if (isExam && island.rooms.some(({ id, kind }) => kind !== 'exam' && !completed.includes(id))) {
     return 'Completa la teoría y el taller para abrir el faro.'

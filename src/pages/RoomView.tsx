@@ -11,8 +11,8 @@ import type { Avatar } from '../game/avatar.ts'
 
 const phases = ['Predecir', 'Ejecutar', 'Investigar', 'Modificar']
 
-export function RoomView({ room, avatar, mapLink, onComplete }: {
-  room: Room; avatar: Avatar; mapLink: string; onComplete: () => void
+export function RoomView({ room, avatar, mapLink, frozen, onComplete }: {
+  room: Room; avatar: Avatar; mapLink: string; frozen: boolean; onComplete: () => void
 }) {
   const [phase, setPhase] = useState(0)
   const [available, setAvailable] = useState(0)
@@ -77,7 +77,7 @@ export function RoomView({ room, avatar, mapLink, onComplete }: {
 
   useEffect(() => {
     function keyboard(event: KeyboardEvent) {
-      if (event.metaKey || event.ctrlKey || event.altKey || fallen || rebuilding || document.querySelector('dialog[open]')
+      if (frozen || event.metaKey || event.ctrlKey || event.altKey || fallen || rebuilding || document.querySelector('dialog[open]')
         || (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, button, a'))) return
       switch (event.key.toLowerCase()) {
         case 'a': case 'arrowleft':
@@ -101,7 +101,7 @@ export function RoomView({ room, avatar, mapLink, onComplete }: {
     }
     window.addEventListener('keydown', keyboard)
     return () => window.removeEventListener('keydown', keyboard)
-  }, [position, room.values.length, phase, exam, fallen, rebuilding])
+  }, [position, room.values.length, phase, exam, fallen, rebuilding, frozen])
 
   function advance(next: number) {
     if (next === 3) setFallen(false)
@@ -133,9 +133,9 @@ export function RoomView({ room, avatar, mapLink, onComplete }: {
     }
   }
 
-  return <main className="page">
+  return <main className="page room-page">
     <div className="eyebrow"><a href={mapLink}><ArrowLeft aria-hidden="true" /> MAPA</a><ChevronRight aria-hidden="true" /> SALA {room.id}</div>
-    <div className="page-heading"><div><h1>{room.name}</h1><p>{room.objective}</p></div><span className="chip"><Flag aria-hidden="true" /> {kindLabel[room.kind]}</span></div>
+    <div className="page-heading"><div><h1 tabIndex={-1}>{room.name}</h1><p>{room.objective}</p></div><span className="chip"><Flag aria-hidden="true" /> {kindLabel[room.kind]}</span></div>
     <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragEnd={({ active, over }) => {
       if (!memory || !over) return
       const id = Number(String(active.id).slice('cube:'.length))

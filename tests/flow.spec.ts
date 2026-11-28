@@ -16,8 +16,10 @@ async function moveAndEnter(page: Page, direction: string, id: string) {
 
 async function capture(page: Page, name: string) {
   if (!process.env.CAPTURAS_WEB) return
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.evaluate(() => document.fonts.ready)
   await page.screenshot({ path: `capturas/web-${name}.png`, fullPage: true })
+  await page.emulateMedia({ reducedMotion: null })
 }
 
 async function primm(page: Page, answer: string) {
@@ -67,6 +69,7 @@ async function buildBridge(page: Page, values: number[], withDrag: boolean) {
 }
 
 test('exploración, PRIMM, retos de código, puente y tres islas', async ({ page }) => {
+  test.setTimeout(120_000) // Recorre las 9 salas con recargas completas; 60 s quedaba justo.
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.goto('/')
@@ -84,7 +87,8 @@ test('exploración, PRIMM, retos de código, puente y tres islas', async ({ page
   await map(page).press('Enter')
   await expect(page.getByRole('status')).toHaveText('Completa la teoría y el taller para abrir el faro.')
   await page.keyboard.press('s')
-  await expect(page.getByRole('status')).toContainText('Paso a 2-3 cerrado')
+  await expect(page.getByRole('status')).toHaveText('Supera el faro 1-3 para cruzar.')
+  await expect(page.getByText('PUESTO 1-3', { exact: true })).toBeVisible()
   await page.goto('/play/mundo-1/2-1')
   await expect(page.getByRole('heading', { name: 'Sala bloqueada' })).toBeVisible()
 
@@ -236,6 +240,42 @@ test('el mapa conserva la siguiente pulsación y enfoca el puesto al llegar', as
   await map(page).press('ArrowRight')
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/\/play\/mundo-1\/1-2$/)
+})
+
+test('el mapa se anima, el iris conserva el historial y el sonido es opcional', async ({ page }) => {
+  await page.goto('/play/mundo-1?puesto=1-2')
+  const raster = page.locator('.cartridge-raster canvas')
+  const pixels = () => raster.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())
+  const first = await pixels()
+  await expect.poll(pixels).not.toBe(first)
+
+  const sound = button(page, 'Sonido')
+  await expect(sound).toHaveAttribute('aria-pressed', 'false')
+  await sound.click()
+  await page.reload()
+  await expect(sound).toHaveAttribute('aria-pressed', 'true')
+
+  await page.evaluate(() => { document.body.dataset.irisTest = 'same-document' })
+  await enter(page).click()
+  await expect(page.locator('.game-shell')).toHaveAttribute('data-iris', 'closing')
+  await expect(page.getByRole('heading', { name: 'El taller de código', level: 1 })).toBeFocused()
+  expect(await page.locator('body').getAttribute('data-iris-test')).toBe('same-document')
+  await page.goBack()
+  await expect(page.getByText('PUESTO 1-2', { exact: true })).toBeVisible()
+  await expect(map(page)).toBeFocused()
+  await page.goForward()
+  await expect(page.getByRole('heading', { name: 'El taller de código', level: 1 })).toBeVisible()
+  await expect(page.locator('.game-frame')).not.toHaveAttribute('inert')
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.reload()
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+  const still = await pixels()
+  await page.evaluate(() => new Promise<void>((resolve) => setTimeout(resolve, 220)))
+  expect(await pixels()).toBe(still)
+  await map(page).press('Enter')
+  await expect(page.getByRole('heading', { name: 'El taller de código', level: 1 })).toBeFocused()
+  await expect(page.locator('[data-iris]')).toHaveCount(0)
 })
 
 test('vestuario, nombre de usuario, vista animada y persistencia', async ({ page }) => {
