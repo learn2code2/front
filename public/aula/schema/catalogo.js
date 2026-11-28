@@ -19,7 +19,7 @@ export const EMPHASIS = ['normal', 'highlighted', 'dimmed', 'correct', 'error'];
 // Propiedades comunes a todos los objetos.
 export const COMUNES = [
   { name: 'visible', kind: 'bool', default: true, label: 'Visible' },
-  { name: 'emphasis', kind: 'enum', options: EMPHASIS, default: 'normal', label: 'Énfasis' },
+  { name: 'emphasis', kind: 'enum', options: EMPHASIS, default: 'normal', label: 'Resalte' },
 ];
 
 // Propiedades comunes a los interactivos.

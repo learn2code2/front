@@ -62,9 +62,8 @@ asignaturas, temas y artifacts sin escribir HTML ni código. Cada artifact es un
 - Doble clic en el lienzo para editar textos, código y opciones; arrastrar para mover entre zonas.
 - Modo grabación: elige un paso en la tira inferior y lo que cambies se guarda como cambio de ese paso.
 - «Probar como alumno» abre el player en modo vista previa y muestra los eventos que recibiría la plataforma.
-- A la derecha, un chat con la IA (⚙ para poner una clave de OpenAI): responde dudas, propone cambios sobre el artifact
-  o el objeto seleccionado y crea artifacts nuevos. Las propuestas se ven en el lienzo antes de aceptarlas. Se llama
-  desde el navegador **solo para probar**; en producción va en el back.
+- A la derecha, un chat con la IA: responde dudas, propone cambios sobre el artifact o el objeto seleccionado
+  y crea artifacts nuevos. Las propuestas se ven en el lienzo antes de aceptarlas.
 - «☰ Propiedades» abre el panel con todas las propiedades del objeto seleccionado.
 - «⟳ Generar pasos desde el código» ejecuta el código de verdad (Python con Pyodide, en un Web Worker)
   y crea un paso por línea con los valores reales: variables, arrays, consola, tabla de traza y pila.
@@ -73,12 +72,29 @@ asignaturas, temas y artifacts sin escribir HTML ni código. Cada artifact es un
 - Plantillas de práctica: predice y ejecuta, ordenar código, encontrar el bug, completar el hueco
   (también comprobado ejecutando tests) y simular un algoritmo de ordenación a mano.
 - Repaso tipo Vaia (`deck`): tarjetas con opciones, verdadero/falso o para girar; las falladas vuelven al final.
+- **Narración con ElevenLabs:** en las propiedades del artifact, «🎙 Generar audio con ElevenLabs» crea el
+  audio de la narración de cada paso y del texto de cada pantalla (⚙ Voz para elegir la voz). El
+  alumno pulsa «🗣 Escuchar» y la teoría se le lee al avanzar; lo que no tiene audio generado se lee con
+  la voz del navegador. El audio se guarda en IndexedDB por hash del texto: solo se regenera si cambia.
 - **Mapa del juego** (botón en el árbol del editor): elige qué artifact aparece en cada estación del
   archipiélago (Teoría, Taller y Faro de cada isla). En la sala, el alumno juega ese artifact y, al
   completarlo, la estación queda superada y el mapa avanza como siempre. Las estaciones sin artifact
   muestran el minijuego original, que también se puede abrir con el botón «Minijuego».
   Lo comparten el editor y el juego a través de `public/aula/datos.js` y `src/services/aula.ts`.
 - Lo creado se guarda en el `localStorage` del navegador hasta que exista la API del back.
+
+### IA y voz: necesitan el back
+
+El chat (OpenAI) y la narración (ElevenLabs) los llama el back; las claves solo están en `back/.env`
+(`OPENAI_API_KEY`, `ELEVEN_LABS_KEY`) y el navegador nunca las ve. En desarrollo, Vite redirige `/api/*`
+al back (`vite.config.ts`; otra dirección con `BACK_URL=...`).
+
+```sh
+cd back && uv run python -m uvicorn app.main:app --reload   # http://localhost:8000
+cd front && npm run dev                                      # http://localhost:5173/editor
+```
+
+En el editor, ⚙ (chat) y «⚙ Voz» (narración) muestran si el back está conectado y configurado.
 
 ## Capturas
 

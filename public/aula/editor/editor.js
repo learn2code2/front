@@ -1,14 +1,15 @@
 // Editor del profe (ARTIFACT_SPEC §11). El profe nunca ve el JSON: cada parte de
 // la interfaz edita una parte del documento a través de comandos (con deshacer).
 // El lienzo es el propio player en modo "editor".
-import { CATALOGO, FAMILIAS, LAYOUTS, FORMATO, propsDe, objetoNuevo, esInteractivo, EVENTOS_REGLA, ACCIONES_REGLA } from '../schema/catalogo.js';
+import { CATALOGO, FAMILIAS, LAYOUTS, FORMATO, propsDe, objetoNuevo, esInteractivo } from '../schema/catalogo.js';
 import { validar } from '../schema/validar.js';
 import { estadoPantalla } from '../schema/estado.js';
 import { PLANTILLAS } from '../examples/index.js';
-import { cargarDatos, guardarDatos, semilla, cargarPlantilla, leerMundo, CLAVE } from '../datos.js';
-import { montarChat } from './ia.js';
+import { cargarDatos, guardarDatos, semilla, cargarPlantilla, leerMundo, todosLosArtifacts, CLAVE } from '../datos.js';
+import { montarChat, estadoBack } from './ia.js';
 import { campoEspecial, AVANZADAS } from './campos.js';
 import { ejecutarPython, entradasDe, soloEntradas, pasosDesdeTraza } from '../player/runner.js';
+import { fragmentosDe, generarVarios, firmaVoz, tieneAudio, reproducir, parar as pararVoz, leerConfigVoz, guardarConfigVoz } from '../player/voz.js';
 
 const $ = (s) => document.querySelector(s);
 export function h(tag, attrs = {}, ...hijos) {
@@ -168,6 +169,7 @@ function pintarArbol() {
       h('button', { class: 'mini', title: 'Renombrar asignatura', onclick: () => renombrar(s) }, '✎')),
     h('div', { class: 'codigo-union', title: 'Los alumnos se unen con este código' }, `Código: ${s.join_code}`),
     h('button', { class: 'btn-mapa', onclick: () => panelMapa() }, '🗺 Mapa del juego', h('small', {}, `${Object.keys(s.estaciones ?? {}).length} estaciones con contenido`)),
+    h('button', { class: 'btn-mapa', onclick: () => panelAudioCurso() }, '🎙 Audio de todo el curso', h('small', {}, 'Narración con ElevenLabs')),
     s.topics.map((t, ti) => h('div', { class: 'tema' },
       h('div', { class: 'fila fila-tema' }, h('span', { class: 'nombre' }, t.title), h('span', { class: 'acc' },
         h('button', { title: 'Subir', onclick: () => mover(s.topics, ti, -1) }, '↑'),
@@ -254,7 +256,7 @@ function pintarPantallas() {
     h('button', { class: 'mini', title: 'Añadir pantalla', onclick: () => ejecutar('add_screen', (d) => { d.screens.splice(pi + 1, 0, { id: idLibre(d, 's'), layout: 'simple', objects: [], steps: [], rules: [] }); pi++; paso = 0; }) }, '+ Pantalla'),
     modoLienzo === 'editor'
       ? h('span', { class: 'acciones-lienzo' },
-        h('button', { class: `mini btn-props ${verPropiedades ? 'activa' : ''}`, title: 'Mostrar u ocultar las propiedades', onclick: alternarPropiedades }, '☰ Propiedades'),
+        h('button', { class: `mini btn-props ${verPropiedades ? 'activa' : ''}`, title: 'Ajustes del artifact, de la pantalla y del objeto seleccionado', onclick: alternarPropiedades }, '⚙ Ajustes'),
         h('button', { class: 'btn-anadir', onclick: (e) => menuAnadir(e.currentTarget) }, '+ Añadir'))
       : h('span', { class: 'aviso-prueba' }, 'Vista de alumno · abajo ves los eventos que recibe la plataforma'));
 }
@@ -453,6 +455,32 @@ function pintarValidez() {
 }
 
 // ---------- inspector ----------
+// Cómo se le enseñan al profe los valores del formato (que están en inglés).
+const NOMBRES = {
+  zone: { main: 'Principal', left: 'Izquierda', right: 'Derecha', bottom: 'Abajo', center: 'Centro' },
+  emphasis: { normal: 'Normal', highlighted: 'Destacado', dimmed: 'Atenuado', correct: 'Correcto (verde)', error: 'Error (rojo)' },
+  variant: { info: 'Información', hint: 'Pista', warning: 'Aviso', success: 'Éxito', slider: 'Deslizador', number: 'Número', text: 'Texto', number_list: 'Lista de números', button: 'Botón' },
+  check: { text: 'Comparar con las respuestas aceptadas', run: 'Ejecutar el código con los tests' },
+  verifier: { bubble_sort: 'Burbuja', selection_sort: 'Selección', insertion_sort: 'Inserción', expected_states: 'Estados escritos a mano' },
+  kind: { theory: 'Teoría', practice: 'Práctica' },
+  completion: { all_screens: 'Al ver todas las pantallas', all_interactives_solved: 'Al resolver todos los ejercicios', last_screen: 'Al llegar a la última pantalla' },
+};
+const LAYOUT_INFO = {
+  simple: { nombre: 'Una columna', uso: 'Texto, explicaciones y preguntas', zonas: ['main'] },
+  'code-state': { nombre: 'Código y estado', uso: 'Código a la izquierda; variables y consola a la derecha', zonas: ['left', 'right', 'bottom'] },
+  'two-columns': { nombre: 'Dos columnas', uso: 'Comparar dos cosas o código y salida', zonas: ['left', 'right', 'bottom'] },
+  card: { nombre: 'Tarjeta', uso: 'Flashcards y mazos de repaso', zonas: ['center'] },
+};
+
+/** Nombre de un objeto para el profe: su tipo y un trozo de su contenido, nunca su id. */
+export function etiquetaObjeto(o) {
+  if (!o) return '';
+  const texto = o.content ?? o.prompt ?? o.front ?? o.label ?? (o.name ? `${o.name}` : null) ?? (o.source ? String(o.source).split('\n')[0] : null)
+    ?? (o.cards ? `${o.cards.length} tarjetas` : null) ?? (o.lines ? `${o.lines.length} líneas` : '');
+  const corto = String(texto ?? '').replace(/[`*]/g, '').replace(/\s+/g, ' ').trim();
+  return `${CATALOGO[o.type]?.nombre ?? o.type}${corto ? `: «${corto.length > 34 ? `${corto.slice(0, 33)}…` : corto}»` : ''}`;
+}
+
 function campo(prop, valor, alCambiar, { objetos = [], deshabilitado = false } = {}) {
   const etiqueta = prop.label ?? prop.name;
   const ayuda = prop.ayuda ? h('span', { class: 'ayuda' }, prop.ayuda) : null;
@@ -460,11 +488,12 @@ function campo(prop, valor, alCambiar, { objetos = [], deshabilitado = false } =
     case 'bool':
       return h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!valor, disabled: deshabilitado, onchange: (e) => alCambiar(e.target.checked) }), etiqueta);
     case 'enum':
-      return h('label', {}, etiqueta, h('select', { disabled: deshabilitado, onchange: (e) => alCambiar(e.target.value) }, prop.options.map((o) => h('option', { value: o, selected: o === valor }, o))));
+      return h('label', {}, etiqueta, h('select', { disabled: deshabilitado, onchange: (e) => alCambiar(e.target.value) },
+        prop.options.map((o) => h('option', { value: o, selected: o === valor }, NOMBRES[prop.name]?.[o] ?? o))), ayuda);
     case 'ref': {
       const candidatos = objetos.filter((o) => !prop.refTipo || o.type === prop.refTipo);
       return h('label', {}, etiqueta, h('select', { disabled: deshabilitado, onchange: (e) => alCambiar(e.target.value || null) },
-        h('option', { value: '' }, '(ninguno)'), candidatos.map((o) => h('option', { value: o.id, selected: o.id === valor }, `${o.id} · ${CATALOGO[o.type]?.nombre}`))));
+        h('option', { value: '' }, '(ninguno)'), candidatos.map((o) => h('option', { value: o.id, selected: o.id === valor }, etiquetaObjeto(o)))), ayuda);
     }
     case 'numero': case 'entero':
       return h('label', {}, etiqueta, h('input', { type: 'number', step: prop.kind === 'entero' ? 1 : 'any', value: valor ?? '', disabled: deshabilitado,
@@ -501,7 +530,7 @@ function pintarInspector() {
   const s = pantalla();
   const estado = estadoPantalla(s, paso);
   const o = objSel && s.objects.find((x) => x.id === objSel);
-  const partes = [h('button', { class: 'cerrar-cajon', title: 'Ocultar propiedades', 'aria-label': 'Ocultar propiedades', onclick: alternarPropiedades }, '✕')];
+  const partes = [h('button', { class: 'cerrar-cajon', title: 'Cerrar los ajustes', 'aria-label': 'Cerrar los ajustes', onclick: alternarPropiedades }, '✕')];
   if (paso > 0) partes.push(h('div', { class: 'grabando-aviso' }, `● Grabando el paso ${paso}. Los cambios se guardan como cambios de este paso (no en el estado inicial).`));
 
   if (o) {
@@ -509,17 +538,18 @@ function pintarInspector() {
     const cambiosPaso = paso > 0 ? new Set(s.steps[paso - 1].changes.filter((x) => x.object === o.id).map((x) => x.property)) : new Set();
     const def = CATALOGO[o.type];
     partes.push(
-      h('h3', { class: 'cab-obj' }, h('span', { class: 'ico' }, ICONOS[o.type]), def.nombre, h('span', { class: 'tipo' }, o.id)),
+      h('h3', { class: 'cab-obj', title: `id: ${o.id}` }, h('span', { class: 'ico' }, ICONOS[o.type]), def.nombre),
       h('div', { class: 'botones' },
         h('button', { class: 'mini', onclick: () => { objSel = null; aPlayer({ type: 'select', object: null }); pintarInspector(); ia?.actualizar(); } }, '← Pantalla'),
         h('button', { class: 'mini btn-ia', title: 'Pide a la IA cambios sobre este objeto', onclick: () => ia.enfocar() }, '✦ Pedir a la IA'),
         h('button', { class: 'mini', disabled: paso > 0, onclick: () => ejecutar('duplicate_object', (d) => { const sc = d.screens[pi]; const copia = { ...structuredClone(o), id: idLibre(d, o.id.replace(/\d+$/, '')) }; sc.objects.splice(sc.objects.indexOf(sc.objects.find((x) => x.id === o.id)) + 1, 0, copia); objSel = copia.id; }) }, 'Duplicar'),
         h('button', { class: 'mini peligro', onclick: () => ejecutar('remove_object', (d) => borrarObjeto(d.screens[pi], o.id)) }, 'Borrar')),
-      o.in != null ? null : campo({ name: 'zone', kind: 'enum', options: LAYOUTS[s.layout].zonas, label: 'Zona' }, o.zone, (v) => ejecutar('set_property', (d) => { d.screens[pi].objects.find((x) => x.id === o.id).zone = v; }), { deshabilitado: paso > 0 }),
+      o.in != null ? null : campo({ name: 'zone', kind: 'enum', options: LAYOUTS[s.layout].zonas, label: 'Dónde está' }, o.zone, (v) => ejecutar('set_property', (d) => { d.screens[pi].objects.find((x) => x.id === o.id).zone = v; }), { deshabilitado: paso > 0 }),
       ...camposObjeto(o, actual, cambiosPaso, s));
   } else {
+    partes.push(h('p', { class: 'ayuda intro-ajustes' }, 'Aquí se ajusta lo que no se edita directamente en el lienzo. Para cambiar un texto, haz doble clic en él; para ver las opciones de un objeto, haz clic en él.'));
     if (paso > 0) partes.push(...inspectorPaso(s));
-    partes.push(...inspectorPantalla(s), ...inspectorArtifact());
+    partes.push(...inspectorArtifact(), ...inspectorPantalla(s));
     partes.push(h('div', { class: 'atajos' }, '⌨ ', h('kbd', {}, 'Doble clic'), ' editar en el lienzo · ', h('kbd', {}, 'Supr'), ' borrar · ', h('kbd', {}, 'Ctrl+D'), ' duplicar · ',
       h('kbd', {}, '←'), h('kbd', {}, '→'), ' pasos · ', h('kbd', {}, '+'), ' nuevo paso · ', h('kbd', {}, 'Esc'), ' deseleccionar · ', h('kbd', {}, 'Ctrl+Z'), ' deshacer'));
   }
@@ -567,14 +597,21 @@ function borrarObjeto(s, id) {
 function inspectorPaso(s) {
   const p = s.steps[paso - 1];
   const upd = (fn, grupo) => ejecutar('set_step', (d) => fn(d.screens[pi].steps[paso - 1]), { grupo, sinInspector: !!grupo });
+  const porObjeto = new Map();
+  for (const c of p.changes) porObjeto.set(c.object, [...(porObjeto.get(c.object) ?? []), c.property]);
+  const PROP = { visible: 'aparece/desaparece', value: 'valor', values: 'valores', activeLine: 'línea activa', emphasis: 'resalte', lines: 'salida', pointers: 'punteros', rows: 'filas', frames: 'marcos' };
   return [
-    h('h3', {}, `Paso ${paso}`, h('span', { class: 'tipo' }, `${p.id} · ${p.origin ?? 'manual'}`)),
-    campo({ name: 'narration', kind: 'texto', label: 'Narración (barra inferior)' }, p.narration, (v) => upd((st) => { if (v) st.narration = v; else delete st.narration; }, `${p.id}.narr`)),
-    campo({ name: 'waitFor', kind: 'ref', label: 'Convertir en pregunta: esperar a que se resuelva', nullable: true }, p.waitFor, (v) => upd((st) => { if (v) st.waitFor = v; else delete st.waitFor; }), { objetos: s.objects.filter((o) => esInteractivo(o.type)) }),
-    h('div', { class: 'ayuda' }, p.changes.length ? `Cambios: ${p.changes.map((c) => `${c.object}.${c.property} = ${JSON.stringify(c.value)}`).join(' · ')}` : 'Este paso aún no cambia nada: selecciona un objeto en el lienzo y edítalo.'),
+    h('h3', { title: `id: ${p.id}` }, `Paso ${paso}`, p.origin === 'trace' ? h('span', { class: 'tipo' }, 'generado ejecutando el código') : null),
+    campo({ name: 'narration', kind: 'texto', label: 'Narración (se muestra y se lee en voz alta)' }, p.narration, (v) => upd((st) => { if (v) st.narration = v; else delete st.narration; }, `${p.id}.narr`)),
+    p.narration ? estadoAudio(p.narration) : null,
+    campo({ name: 'waitFor', kind: 'ref', label: 'Pregunta: el alumno no avanza hasta resolver…', nullable: true,
+      ayuda: 'Elige un ejercicio de esta pantalla para convertir el paso en una pregunta.' }, p.waitFor, (v) => upd((st) => { if (v) st.waitFor = v; else delete st.waitFor; }), { objetos: s.objects.filter((o) => esInteractivo(o.type)) }),
+    h('div', { class: 'ayuda' }, p.changes.length
+      ? `En este paso cambia: ${[...porObjeto].map(([id, props]) => `${etiquetaObjeto(s.objects.find((o) => o.id === id))} (${props.map((x) => PROP[x] ?? x).join(', ')})`).join(' · ')}`
+      : 'Este paso aún no cambia nada: haz clic en un objeto del lienzo y modifícalo.'),
     h('div', { class: 'botones' },
-      h('button', { class: 'mini', disabled: paso === 1, onclick: () => ejecutar('move_step', (d) => { const st = d.screens[pi].steps; [st[paso - 2], st[paso - 1]] = [st[paso - 1], st[paso - 2]]; paso--; }) }, '← Mover'),
-      h('button', { class: 'mini', disabled: paso === s.steps.length, onclick: () => ejecutar('move_step', (d) => { const st = d.screens[pi].steps; [st[paso], st[paso - 1]] = [st[paso - 1], st[paso]]; paso++; }) }, 'Mover →'),
+      h('button', { class: 'mini', disabled: paso === 1, onclick: () => ejecutar('move_step', (d) => { const st = d.screens[pi].steps; [st[paso - 2], st[paso - 1]] = [st[paso - 1], st[paso - 2]]; paso--; }) }, '← Antes'),
+      h('button', { class: 'mini', disabled: paso === s.steps.length, onclick: () => ejecutar('move_step', (d) => { const st = d.screens[pi].steps; [st[paso], st[paso - 1]] = [st[paso - 1], st[paso]]; paso++; }) }, 'Después →'),
       h('button', { class: 'mini peligro', onclick: () => ejecutar('remove_step', (d) => {
         const sc = d.screens[pi]; const [quitado] = sc.steps.splice(paso - 1, 1);
         sc.rules = (sc.rules ?? []).filter((r) => r.when?.if?.step !== quitado.id).map((r) => ({ ...r, do: r.do.filter((a) => a.step !== quitado.id) }));
@@ -584,15 +621,21 @@ function inspectorPaso(s) {
 }
 
 function inspectorPantalla(s) {
-  const interactivos = s.objects.filter((o) => esInteractivo(o.type));
+  const cambiarLayout = (v) => ejecutar('set_layout', (d) => {
+    const sc = d.screens[pi]; sc.layout = v;
+    const zonas = LAYOUTS[v].zonas;
+    for (const o of sc.objects) if (o.zone && !zonas.includes(o.zone)) o.zone = zonas.includes('bottom') ? 'bottom' : zonas[0]; // recoloca lo que no cabe
+  });
+  const miniatura = (k) => h('span', { class: `mini-layout ml-${k}`, 'aria-hidden': 'true' }, LAYOUT_INFO[k].zonas.map((z) => h('i', { class: `z-${z}` })));
+  const reglas = s.rules ?? [];
   return [
-    h('h3', {}, `Pantalla ${pi + 1}`, h('span', { class: 'tipo' }, s.id)),
-    campo({ name: 'layout', kind: 'enum', options: Object.keys(LAYOUTS), label: 'Layout' }, s.layout, (v) => ejecutar('set_layout', (d) => {
-      const sc = d.screens[pi]; sc.layout = v;
-      const zonas = LAYOUTS[v].zonas;
-      for (const o of sc.objects) if (o.zone && !zonas.includes(o.zone)) o.zone = zonas[0]; // recoloca lo que no cabe
-    })),
-    h('div', { class: 'ayuda' }, LAYOUTS[s.layout].uso),
+    h('h3', { class: 'seccion-titulo', title: `id: ${s.id}` }, `🖼 Pantalla ${pi + 1} de ${doc().screens.length}`),
+    h('div', { class: 'ayuda' }, 'Distribución'),
+    h('div', { class: 'layouts', role: 'radiogroup', 'aria-label': 'Distribución de la pantalla' }, Object.keys(LAYOUT_INFO).map((k) => h('button', {
+      class: `layout-op ${s.layout === k ? 'activo' : ''}`, role: 'radio', 'aria-checked': s.layout === k, title: LAYOUT_INFO[k].uso,
+      onclick: () => s.layout !== k && cambiarLayout(k),
+    }, miniatura(k), h('span', {}, LAYOUT_INFO[k].nombre)))),
+    h('div', { class: 'ayuda' }, LAYOUT_INFO[s.layout]?.uso ?? ''),
     h('div', { class: 'botones' },
       h('button', { class: 'mini', onclick: () => ejecutar('duplicate_screen', (d) => {
         const copia = structuredClone(d.screens[pi]); copia.id = idLibre(d, 's');
@@ -605,63 +648,257 @@ function inspectorPantalla(s) {
         d.screens.splice(pi + 1, 0, copia); pi++;
       }) }, 'Duplicar pantalla'),
       h('button', { class: 'mini peligro', disabled: doc().screens.length < 2, onclick: () => ejecutar('remove_screen', (d) => { d.screens.splice(pi, 1); pi = Math.max(0, pi - 1); }) }, 'Borrar pantalla')),
-    h('h3', {}, 'Reglas', h('span', { class: 'tipo' }, 'cuando… haz…')),
-    ...(s.rules ?? []).map((r, i) => h('div', { class: 'regla' }, h('span', {}, describirRegla(r)),
-      h('button', { class: 'mini', onclick: () => ejecutar('remove_rule', (d) => { d.screens[pi].rules.splice(i, 1); }) }, '✕'))),
-    constructorRegla(s, interactivos),
+    h('details', { class: 'seccion', open: reglas.length > 0 },
+      h('summary', {}, `⚡ Reacciones${reglas.length ? ` (${reglas.length})` : ''}`),
+      h('p', { class: 'ayuda' }, 'Haz que la pantalla responda a lo que hace el alumno. Por ejemplo: si falla una pregunta, mostrar una nota con una pista.'),
+      ...reglas.map((r, i) => h('div', { class: 'regla' }, h('span', {}, describirRegla(r, s)),
+        h('button', { class: 'mini', title: 'Quitar esta reacción', onclick: () => ejecutar('remove_rule', (d) => { d.screens[pi].rules.splice(i, 1); }) }, '✕'))),
+      constructorRegla(s)),
   ];
 }
 
-function describirRegla(r) {
-  const cond = r.when.if == null ? '' : typeof r.when.if === 'string' ? ` (${r.when.if})` : ` (${Object.entries(r.when.if).map(([k, v]) => `${k}=${v}`).join(', ')})`;
-  return `Cuando ${r.when.event}${r.when.object ? ` en ${r.when.object}` : ''}${cond} → ${r.do.map((a) => `${a.action}${a.object ? ` ${a.object}` : ''}${a.step ? ` ${a.step}` : ''}${a.screen ? ` ${a.screen}` : ''}`).join(', ')}`;
+// ---------- reacciones (reglas) en lenguaje natural ----------
+const CUANDO = [
+  { v: 'answer:incorrect', t: 'falla', necesita: 'interactivo' },
+  { v: 'answer:correct', t: 'acierta', necesita: 'interactivo' },
+  { v: 'answer:option', t: 'elige la opción…', necesita: 'choice' },
+  { v: 'answer:misconception', t: 'comete el error…', necesita: 'interactivo' },
+  { v: 'press', t: 'pulsa el botón', necesita: 'control' },
+  { v: 'change', t: 'cambia los datos de', necesita: 'control' },
+  { v: 'enter_step', t: 'llega al paso…', necesita: null },
+  { v: 'enter_screen', t: 'entra en la pantalla', necesita: null },
+  { v: 'hint_requested', t: 'pide una pista', necesita: null },
+];
+const HAZ = [
+  { v: 'show', t: 'mostrar', destino: 'objeto' }, { v: 'hide', t: 'ocultar', destino: 'objeto' }, { v: 'highlight', t: 'resaltar', destino: 'objeto' },
+  { v: 'go_to_step', t: 'ir al paso', destino: 'paso' }, { v: 'go_to_screen', t: 'ir a la pantalla', destino: 'pantalla' },
+  { v: 'next', t: 'pasar al siguiente paso' }, { v: 'give_hint', t: 'dar una pista' }, { v: 'run', t: 'ejecutar el código', destino: 'codigo' },
+  { v: 'complete', t: 'dar el artifact por completado' },
+];
+const nombrePaso = (s, id) => { const k = (s.steps ?? []).findIndex((p) => p.id === id); return k < 0 ? id : `paso ${k + 1}${s.steps[k].narration ? ` («${s.steps[k].narration.slice(0, 24)}…»)` : ''}`; };
+const nombrePantalla = (id) => { const k = doc().screens.findIndex((x) => x.id === id); return k < 0 ? id : `pantalla ${k + 1}`; };
+
+function describirRegla(r, s) {
+  const obj = (id) => etiquetaObjeto(s.objects.find((o) => o.id === String(id).split('#')[0])) || id;
+  const c = r.when ?? {};
+  const cond = c.if;
+  let cuando;
+  if (c.event === 'answer') {
+    const que = cond === 'correct' ? 'acierta' : cond === 'incorrect' ? 'falla' : cond?.option ? `elige la opción «${s.objects.find((o) => o.id === c.object)?.options?.find((x) => x.id === cond.option)?.text ?? cond.option}» en` : cond?.misconception ? `comete el error «${cond.misconception}» en` : 'responde';
+    cuando = `el alumno ${que} ${c.object ? obj(c.object) : 'cualquier ejercicio'}`;
+  } else {
+    cuando = { press: `el alumno pulsa ${obj(c.object)}`, change: `el alumno cambia ${obj(c.object)}`, enter_step: `llega al ${nombrePaso(s, cond?.step)}`, enter_screen: 'entra en la pantalla', hint_requested: 'pide una pista' }[c.event] ?? c.event;
+  }
+  const hacer = (r.do ?? []).map((a) => {
+    const t = HAZ.find((x) => x.v === a.action)?.t ?? a.action;
+    return a.object ? `${t} ${obj(a.object)}` : a.step ? `${t} ${nombrePaso(s, a.step).replace(/^paso /, '')}` : a.screen ? `${t} ${nombrePantalla(a.screen).replace(/^pantalla /, '')}` : t;
+  }).join(' y ');
+  return `Si ${cuando} → ${hacer}`;
 }
 
-function constructorRegla(s, interactivos) {
-  const ev = h('select', {}, EVENTOS_REGLA.map((e) => h('option', { value: e }, e)));
-  const obj = h('select', {}, h('option', { value: '' }, '(cualquiera)'), s.objects.map((o) => h('option', { value: o.id }, o.id)));
-  const cond = h('select', {}, ['', 'correct', 'incorrect', 'option', 'misconception', 'step'].map((c) => h('option', { value: c }, c || '(siempre)')));
-  const condValor = h('input', { placeholder: 'valor', style: 'width:90px' });
-  const acc = h('select', {}, ACCIONES_REGLA.filter((a) => !['run', 'generate_trace', 'set'].includes(a)).map((a) => h('option', { value: a }, a)));
+function constructorRegla(s) {
+  const opcion = (v, t) => h('option', { value: v }, t);
+  const ev = h('select', {}, CUANDO.map((c) => opcion(c.v, c.t)));
+  const obj = h('select');
+  const extra = h('select');
+  const acc = h('select', {}, HAZ.map((a) => opcion(a.v, a.t)));
   const destino = h('select');
-  const pintarDestino = () => {
-    const a = acc.value;
-    const opciones = ['show', 'hide', 'highlight'].includes(a) ? s.objects.map((o) => o.id) : a === 'go_to_step' ? (s.steps ?? []).map((p) => p.id) : a === 'go_to_screen' ? doc().screens.map((x) => x.id) : [];
-    destino.replaceChildren(...opciones.map((x) => h('option', { value: x }, x)));
-    destino.hidden = !opciones.length;
+  const candidatos = (necesita) => s.objects.filter((o) => necesita === 'interactivo' ? esInteractivo(o.type) : necesita === 'choice' ? o.type === 'choice' : necesita === 'control' ? o.type === 'control' : false);
+  const pintar = () => {
+    const c = CUANDO.find((x) => x.v === ev.value);
+    const objs = candidatos(c.necesita);
+    const antes = obj.value;
+    obj.replaceChildren(...objs.map((o) => opcion(o.id, etiquetaObjeto(o))));
+    if (objs.some((o) => o.id === antes)) obj.value = antes;
+    obj.hidden = !c.necesita;
+    const o = s.objects.find((x) => x.id === obj.value);
+    const misc = [...new Set([...(o?.options ?? []), ...(o?.knownErrors ?? []), ...(o?.distractors ?? [])].map((x) => x.misconception).filter(Boolean))];
+    const extras = c.v === 'answer:option' ? (o?.options ?? []).map((x) => opcion(x.id, `«${x.text}»`))
+      : c.v === 'answer:misconception' ? misc.map((m) => opcion(m, m))
+        : c.v === 'enter_step' ? (s.steps ?? []).map((p) => opcion(p.id, nombrePaso(s, p.id))) : [];
+    extra.replaceChildren(...extras);
+    extra.hidden = !extras.length;
+    const a = HAZ.find((x) => x.v === acc.value);
+    const dest = a.destino === 'objeto' ? s.objects.filter((x) => !x.in).map((x) => opcion(x.id, etiquetaObjeto(x)))
+      : a.destino === 'paso' ? (s.steps ?? []).map((p) => opcion(p.id, nombrePaso(s, p.id)))
+        : a.destino === 'pantalla' ? doc().screens.map((x) => opcion(x.id, nombrePantalla(x.id)))
+          : a.destino === 'codigo' ? s.objects.filter((x) => x.type === 'code').map((x) => opcion(x.id, etiquetaObjeto(x))) : [];
+    destino.replaceChildren(...dest);
+    destino.hidden = !dest.length;
+    boton.disabled = (!!c.necesita && !objs.length) || (['answer:option', 'answer:misconception', 'enter_step'].includes(c.v) && !extras.length) || (!!a.destino && !dest.length);
   };
-  acc.onchange = pintarDestino; pintarDestino();
-  if (interactivos[0]) { ev.value = 'answer'; obj.value = interactivos[0].id; }
+  const boton = h('button', { class: 'mini', onclick: () => {
+    const [evento, cond] = ev.value.split(':');
+    const regla = { when: { event: evento }, do: [{ action: acc.value }] };
+    if (!obj.hidden && obj.value) regla.when.object = obj.value;
+    if (cond === 'correct' || cond === 'incorrect') regla.when.if = cond;
+    else if (cond) regla.when.if = { [cond]: extra.value };
+    if (evento === 'enter_step') regla.when.if = { step: extra.value };
+    const a = regla.do[0];
+    const dest = HAZ.find((x) => x.v === acc.value).destino;
+    if (dest === 'objeto' || dest === 'codigo') a.object = destino.value;
+    if (dest === 'paso') a.step = destino.value;
+    if (dest === 'pantalla') a.screen = destino.value;
+    ejecutar('add_rule', (d) => { (d.screens[pi].rules ??= []).push(regla); });
+  } }, '+ Añadir reacción');
+  ev.onchange = pintar; obj.onchange = pintar; acc.onchange = pintar;
+  pintar();
   return h('div', { class: 'constructor' },
-    h('div', { class: 'fila2' }, 'Cuando', ev, 'en', obj),
-    h('div', { class: 'fila2' }, 'si', cond, condValor),
-    h('div', { class: 'fila2' }, 'haz', acc, destino),
-    h('button', { class: 'mini', onclick: () => {
-      const regla = { when: { event: ev.value }, do: [{ action: acc.value }] };
-      if (obj.value) regla.when.object = obj.value;
-      if (cond.value === 'correct' || cond.value === 'incorrect') regla.when.if = cond.value;
-      else if (cond.value) regla.when.if = { [cond.value]: condValor.value.trim() };
-      const a = regla.do[0];
-      if (['show', 'hide', 'highlight'].includes(a.action)) a.object = destino.value;
-      if (a.action === 'go_to_step') a.step = destino.value;
-      if (a.action === 'go_to_screen') a.screen = destino.value;
-      ejecutar('add_rule', (d) => { (d.screens[pi].rules ??= []).push(regla); });
-    } }, '+ Añadir regla'));
+    h('div', { class: 'fila2' }, 'Si el alumno', ev), h('div', { class: 'fila2' }, obj, extra),
+    h('div', { class: 'fila2' }, 'entonces', acc), h('div', { class: 'fila2' }, destino),
+    boton);
 }
 
 function inspectorArtifact() {
   const d = doc();
   const upd = (fn, grupo) => ejecutar('set_artifact', (x) => fn(x), { grupo, sinInspector: !!grupo });
-  const pistas = h('textarea', { rows: 3, oninput: (e) => upd((x) => { x.hints = e.target.value.split('\n').filter((l) => l.trim()).map((text, i) => ({ level: i + 1, text })); }, 'hints') });
+  const pistas = h('textarea', { rows: 3, placeholder: 'Una pista por línea, de más vaga a más concreta', oninput: (e) => upd((x) => { x.hints = e.target.value.split('\n').filter((l) => l.trim()).map((text, i) => ({ level: i + 1, text })); }, 'hints') });
   pistas.value = (d.hints ?? []).map((p) => p.text).join('\n');
+  const segmento = (valor, opciones, al) => h('div', { class: 'segmentos', role: 'radiogroup' }, opciones.map(([v, t]) => h('button', {
+    class: `seg ${valor === v ? 'activo' : ''}`, role: 'radio', 'aria-checked': valor === v, onclick: () => valor !== v && al(v),
+  }, t)));
   return [
-    h('h3', {}, 'Artifact', h('span', { class: 'tipo' }, d.id)),
+    h('h3', { class: 'seccion-titulo', title: `id: ${d.id}` }, '📄 Este artifact'),
     campo({ name: 'title', kind: 'texto', label: 'Título' }, d.title, (v) => upd((x) => { x.title = v; }, 'title')),
-    campo({ name: 'kind', kind: 'enum', options: ['theory', 'practice'], label: 'Tipo' }, d.kind, (v) => upd((x) => { x.kind = v; })),
-    campo({ name: 'completion', kind: 'enum', options: ['all_screens', 'all_interactives_solved', 'last_screen'], label: 'Se completa cuando…' }, d.completion ?? 'all_screens', (v) => upd((x) => { x.completion = v; })),
-    campo({ name: 'concepts', kind: 'texto', label: 'Conceptos (separados por comas)' }, (d.concepts ?? []).join(', '), (v) => upd((x) => { x.concepts = v.split(',').map((c) => c.trim()).filter(Boolean); }, 'concepts')),
-    h('label', {}, 'Pistas generales (una por línea, de más vaga a más concreta)', pistas),
+    h('div', { class: 'campo' }, h('span', { class: 'ayuda' }, 'Tipo'),
+      segmento(d.kind, [['theory', '📖 Teoría'], ['practice', '🛠 Práctica']], (v) => upd((x) => { x.kind = v; }))),
+    campo({ name: 'completion', kind: 'enum', options: ['all_screens', 'all_interactives_solved', 'last_screen'], label: 'Se da por completado…' }, d.completion ?? 'all_screens', (v) => upd((x) => { x.completion = v; })),
+    h('details', { class: 'seccion' }, h('summary', {}, 'Pistas y conceptos'),
+      h('label', {}, 'Pistas para el alumno', pistas, h('span', { class: 'ayuda' }, 'Salen al pulsar «💡 Pista», en este orden. Que guíen sin dar la respuesta.')),
+      campo({ name: 'concepts', kind: 'texto', label: 'Conceptos que trabaja', ayuda: 'Separados por comas. Sirven para agrupar los errores de la clase.' }, (d.concepts ?? []).join(', '), (v) => upd((x) => { x.concepts = v.split(',').map((c) => c.trim()).filter(Boolean); }, 'concepts'))),
+    ...panelNarracion(d),
   ];
+}
+
+// ---------- narración (ElevenLabs) ----------
+// El audio lo genera el profe aquí, una vez; el alumno solo lo reproduce (player/voz.js).
+let estadoVozCache = null;
+async function firmaActual() {
+  estadoVozCache ??= estadoBack();
+  return firmaVoz(leerConfigVoz(), await estadoVozCache);
+}
+
+function estadoAudio(texto) {
+  const estado = h('span', { class: 'ayuda' }, '…');
+  void (async () => {
+    const firma = await firmaActual();
+    estado.textContent = await tieneAudio(texto, firma) ? '✓ Audio de ElevenLabs listo'
+      : await tieneAudio(texto) ? 'Tiene audio, pero de otra voz: pulsa «Generar» para rehacerlo' : 'Sin audio generado: se leerá con la voz del navegador';
+  })();
+  return h('div', { class: 'fila-audio' },
+    h('button', { class: 'mini', title: 'Escuchar cómo sonará', onclick: () => reproducir(texto) }, '▶ Escuchar'),
+    h('button', { class: 'mini', title: 'Parar', onclick: () => pararVoz() }, '■'), estado);
+}
+
+// Genera con barra de progreso; lo usan el panel del artifact y el del curso.
+async function generarConProgreso(fragmentos, { boton, progreso, barra }) {
+  const firma = await firmaActual();
+  boton.disabled = true;
+  try {
+    const r = await generarVarios(fragmentos, {
+      firma,
+      alAvanzar: ({ hechos, total, nuevos }) => {
+        progreso.textContent = `Generando… ${hechos}/${total} (${nuevos} nuevos)`;
+        if (barra) barra.style.width = `${total ? (hechos / total) * 100 : 100}%`;
+      },
+    });
+    progreso.textContent = r.errores.length
+      ? `⚠ ${r.nuevos} generados, ${r.errores.length} con error: ${r.errores[0].error}`
+      : `✓ Listo: ${r.nuevos} audios nuevos, ${r.yaEstaban} ya estaban generados con esta voz.`;
+    return r;
+  } finally {
+    boton.disabled = false;
+  }
+}
+
+function panelNarracion(d) {
+  const fragmentos = fragmentosDe(d);
+  const caracteres = fragmentos.reduce((n, f) => n + f.texto.length, 0);
+  const resumen = h('div', { class: 'ayuda' }, fragmentos.length ? `${fragmentos.length} fragmentos · ${caracteres} caracteres` : 'Este artifact aún no tiene texto que leer: añade una narración a los pasos o textos a las pantallas.');
+  const progreso = h('div', { class: 'ayuda progreso-audio' });
+  const contar = async () => {
+    const firma = await firmaActual();
+    const con = (await Promise.all(fragmentos.map((f) => tieneAudio(f.texto, firma)))).filter(Boolean).length;
+    if (fragmentos.length) resumen.textContent = `${fragmentos.length} fragmentos · ${caracteres} caracteres · ${con} con audio de esta voz`;
+  };
+  const generar = h('button', { class: 'mini primario', disabled: !fragmentos.length, onclick: async () => {
+    await generarConProgreso(fragmentos, { boton: generar, progreso });
+    void contar();
+  } }, '🎙 Generar audio con ElevenLabs');
+  void contar();
+  return [
+    h('h3', { class: 'seccion-titulo' }, '🔊 Narración', h('span', { class: 'tipo' }, 'ElevenLabs')),
+    resumen,
+    h('div', { class: 'botones' }, generar,
+      h('button', { class: 'mini', disabled: !fragmentos.length, onclick: () => reproducir(fragmentos[0].texto) }, '▶ Escuchar el inicio'),
+      h('button', { class: 'mini', title: 'Configurar la voz', onclick: configurarVoz }, '⚙ Voz')),
+    progreso,
+    fragmentos.length ? h('details', { class: 'seccion' }, h('summary', {}, 'Guion de narración'),
+      h('ol', { class: 'guion' }, fragmentos.map((f) => h('li', {}, h('small', {}, f.donde), ' ', f.texto)))) : null,
+  ];
+}
+
+// Audio de todo el curso de una vez (o solo de lo que está en el mapa del juego).
+function panelAudioCurso() {
+  const s = datos.subjects[0];
+  const soloMapa = h('input', { type: 'checkbox', checked: true });
+  const resumen = h('p', { class: 'ayuda' }, 'Calculando…');
+  const lista = h('ul', { class: 'lista-audio' });
+  const progreso = h('div', { class: 'ayuda' });
+  const barra = h('div');
+  const elegidos = () => {
+    const enMapa = new Set(Object.values(s.estaciones ?? {}));
+    return todosLosArtifacts(datos).filter((a) => !soloMapa.checked || enMapa.has(a.id));
+  };
+  const fragmentosDeTodos = () => elegidos().flatMap((a) => fragmentosDe(a.document).map((f) => ({ ...f, artifact: a })));
+  const pintar = async () => {
+    const firma = await firmaActual();
+    const arts = elegidos();
+    const filas = await Promise.all(arts.map(async (a) => {
+      const fr = fragmentosDe(a.document);
+      const con = (await Promise.all(fr.map((f) => tieneAudio(f.texto, firma)))).filter(Boolean).length;
+      return { a, total: fr.length, con };
+    }));
+    const total = filas.reduce((n, f) => n + f.total, 0);
+    const hechos = filas.reduce((n, f) => n + f.con, 0);
+    const caracteres = fragmentosDeTodos().reduce((n, f) => n + f.texto.length, 0);
+    resumen.textContent = `${arts.length} artifacts · ${total} fragmentos · ${caracteres} caracteres · faltan ${total - hechos}`;
+    lista.replaceChildren(...filas.map(({ a, total: t, con }) => h('li', { class: !t ? 'sin' : con === t ? 'ok' : '' },
+      h('span', {}, a.title), h('small', {}, `${a.tema.title}`), h('b', {}, !t ? 'sin texto' : con === t ? '✓' : `${con}/${t}`))));
+    generar.disabled = total === hechos;
+  };
+  const generar = h('button', { class: 'primario', onclick: async () => {
+    await generarConProgreso(fragmentosDeTodos(), { boton: generar, progreso, barra });
+    void pintar();
+  } }, '🎙 Generar lo que falta');
+  soloMapa.onchange = pintar;
+  void pintar();
+  abrirModal('Audio de todo el curso', h('div', { class: 'form-ia' },
+    h('p', { class: 'ayuda' }, 'Genera con ElevenLabs la narración de todos los artifacts, 3 a la vez. Solo se genera lo que falta o lo que se hizo con otra voz.'),
+    h('label', { class: 'check' }, soloMapa, 'Solo los artifacts que están en el mapa del juego'),
+    resumen, lista,
+    h('div', { class: 'progreso-curso' }, barra), progreso,
+    h('div', { class: 'botones' }, h('button', { class: 'mini', onclick: configurarVoz }, '⚙ Voz'), generar)));
+}
+
+async function configurarVoz() {
+  const c = leerConfigVoz();
+  estadoVozCache = estadoBack();
+  const e = await estadoVozCache;
+  const voz = h('input', { class: 'mono', value: c.voiceId, placeholder: e.voice_id ? `${e.voice_id} (la del back)` : 'la del back' });
+  const modelo = h('select', {}, h('option', { value: '' }, 'El del back (eleven_multilingual_v2)'),
+    ['eleven_multilingual_v2', 'eleven_flash_v2_5', 'eleven_turbo_v2_5'].map((m) => h('option', { value: m, selected: m === c.modelo }, m)));
+  abrirModal('Configurar la voz (ElevenLabs)', h('div', { class: 'form-ia' },
+    h('div', { class: `estado-servicio ${e.elevenlabs ? 'ok' : 'mal'}` }, e.elevenlabs ? '✓ ElevenLabs configurado en el back'
+      : e.conectado ? '✗ Falta ELEVEN_LABS_KEY en back/.env' : '✗ Back sin conexión: cd back && uv run python -m uvicorn app.main:app --reload'),
+    h('p', { class: 'ayuda' }, 'El audio lo genera el back con su clave. El alumno solo reproduce el audio ya generado.'),
+    h('label', {}, 'ID de la voz (opcional)', voz, h('span', { class: 'ayuda' }, 'Cópialo de la biblioteca de voces de ElevenLabs. Con el modelo multilingüe, cualquier voz habla en español.')),
+    h('label', {}, 'Modelo', modelo),
+    h('div', { class: 'botones' }, h('button', { class: 'primario', onclick: () => {
+      guardarConfigVoz({ voiceId: voz.value.trim(), modelo: modelo.value });
+      estadoVozCache = null;
+      cerrarModal(); pintarInspector();
+    } }, 'Guardar'))));
 }
 
 // ---------- modo prueba ----------

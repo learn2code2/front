@@ -6,6 +6,7 @@ import { validar } from '../schema/validar.js';
 import { h, renderizar, RENDERERS } from './renderers.js';
 import './renderers-extra.js';
 import { ejecutarPython, entradasDe, soloEntradas, precargar } from './runner.js';
+import { reproducir, parar as pararVoz, lecturaDePantalla, textoNarrable } from './voz.js';
 
 const app = document.getElementById('app');
 
@@ -30,6 +31,9 @@ let errores = [];
 let animar = null; // { id, clase } a aplicar tras el siguiente pintado
 let ejecutando = 0; // ejecuciones de Python en curso
 let auto = null; // temporizador de reproducción automática
+let narrar = (() => { try { return localStorage.getItem('player.narrar') === '1'; } catch { return false; } })();
+let hablando = false;
+let narracionEnCurso = Promise.resolve();
 let silencio = (() => { try { return localStorage.getItem('player.silencio') === '1'; } catch { return false; } })();
 
 // ---------- bridge ----------
@@ -104,7 +108,7 @@ function cargar(artifact) {
 
 function reiniciar() {
   pi = 0; paso = 0; extra = []; inter = {}; nivelPista = 0; intentos = 0; fallos = 0; xp = 0; racha = 0;
-  completado = false; verFin = false; t0 = Date.now(); anterior = null; editando = null; pararAuto();
+  completado = false; verFin = false; t0 = Date.now(); anterior = null; editando = null; pararAuto(); pararVoz(); hablando = false;
 }
 
 const pantalla = () => doc.screens[pi];
@@ -139,8 +143,10 @@ function siguiente() {
     entrarPantalla();
   } else {
     finalizar('end');
+    return pintar();
   }
   pintar();
+  narrarSiToca();
 }
 
 function atras() {
@@ -150,17 +156,47 @@ function atras() {
   else return;
   avisarPaso('back');
   pintar();
+  narrarSiToca();
 }
 
-function alternarAuto() {
-  if (auto) return pararAuto(), pintar();
-  auto = setInterval(() => {
-    if (bloqueado() || paso >= pasos().length) { pararAuto(); return pintar(); }
+// Reproduce los pasos solos. Con la narración activada, espera a que termine cada audio.
+async function alternarAuto() {
+  if (auto) { pararAuto(); return pintar(); }
+  const yo = {};
+  auto = yo;
+  while (auto === yo && !bloqueado() && paso < pasos().length) {
     siguiente();
-  }, 1400);
-  siguiente();
+    // Si el paso tiene narración, se espera a que acabe; si no, el ritmo normal.
+    await (narrar && textoNarracion() ? narracionEnCurso.then(() => esperar(350)) : esperar(1400));
+  }
+  if (auto === yo) { auto = null; pintar(); }
 }
-function pararAuto() { clearInterval(auto); auto = null; }
+const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
+function pararAuto() { auto = null; }
+
+// ---------- narración ----------
+/** Lo que se lee aquí: la narración del paso o, en el estado inicial, el texto de la pantalla. */
+function textoNarracion() {
+  if (paso > 0) return textoNarrable(pasos()[paso - 1]?.narration);
+  return lecturaDePantalla(estadoPantalla(pantalla(), 0, extra).values());
+}
+function narrarAhora() {
+  const texto = textoNarracion();
+  if (!texto) { pararVoz(); return (narracionEnCurso = Promise.resolve()); }
+  hablando = true; pintar();
+  narracionEnCurso = reproducir(texto).then(() => { hablando = false; pintar(); });
+  return narracionEnCurso;
+}
+function narrarSiToca() {
+  if (narrar && modo !== 'editor') narrarAhora();
+  else narracionEnCurso = Promise.resolve();
+}
+function alternarNarracion() {
+  narrar = !narrar;
+  try { localStorage.setItem('player.narrar', narrar ? '1' : '0'); } catch { /* sin almacenamiento */ }
+  if (narrar) narrarAhora(); else { pararVoz(); hablando = false; }
+  pintar();
+}
 
 function avisarPaso(direction) {
   if (modo === 'editor') return;
@@ -374,7 +410,8 @@ function pintar() {
   const s = pantalla();
   const estado = estadoPantalla(s, paso, extra);
   const layout = LAYOUTS[s.layout] ?? LAYOUTS.simple;
-  const zonas = Object.fromEntries(layout.zonas.map((z) => [z, h('div', { class: `zona zona-${z}`, 'data-zona': z })]));
+  const ROTULO = { main: 'principal', left: 'izquierda', right: 'derecha', bottom: 'abajo', center: 'centro' };
+  const zonas = Object.fromEntries(layout.zonas.map((z) => [z, h('div', { class: `zona zona-${z}`, 'data-zona': z, 'data-rotulo': ROTULO[z] ?? z })]));
   const ctx = { ...ctxBase, modo, objetos: () => [...estado.values()] };
 
   for (const base of s.objects) {
@@ -438,7 +475,9 @@ function hud() {
     h('div', { class: 'progreso', role: 'progressbar', 'aria-valuenow': pct, 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('div', { style: { width: `${pct}%` } })),
     racha >= 2 ? h('span', { class: 'chip racha', title: 'Aciertos seguidos' }, `🔥 ${racha}`) : null,
     h('span', { class: 'chip', title: 'Experiencia' }, `⭐ ${xp} XP`),
-    h('button', { class: 'mini sec siempre', title: silencio ? 'Activar sonido' : 'Silenciar', onclick: () => { silencio = !silencio; try { localStorage.setItem('player.silencio', silencio ? '1' : '0'); } catch { /* */ } pintar(); } }, silencio ? '🔇' : '🔊'));
+    h('button', { class: `mini sec siempre btn-escuchar ${narrar ? 'activo' : ''}`, 'aria-pressed': narrar, title: narrar ? 'Dejar de leer en voz alta' : 'Leer la teoría en voz alta', onclick: alternarNarracion },
+      narrar ? '🗣 Escuchando' : '🗣 Escuchar'),
+    h('button', { class: 'mini sec siempre', title: silencio ? 'Activar efectos de sonido' : 'Silenciar efectos', onclick: () => { silencio = !silencio; try { localStorage.setItem('player.silencio', silencio ? '1' : '0'); } catch { /* */ } pintar(); } }, silencio ? '🔇' : '🔊'));
 }
 
 function barra() {
@@ -449,7 +488,10 @@ function barra() {
     : p?.narration ?? (paso === 0 && total ? '¡Hola! Pulsa «Siguiente» y vamos paso a paso.' : completado ? '¡Lo has conseguido! 🎉' : total && paso === total ? 'Fin de la animación. ¿Seguimos?' : alFinal() ? 'Cuando acabes, pulsa «Terminar».' : '¿Listo? Cuando termines, pulsa «Siguiente».');
   return h('nav', { class: 'barra' },
     h('button', { class: 'sec siempre', title: 'Anterior (←)', disabled: paso === 0 && pi === 0, onclick: atras }, '◀'),
-    h('div', { class: 'guia-loro' }, h('span', { class: 'loro', 'aria-hidden': 'true' }, '🦜'), h('div', { class: `bocadillo ${espera ? 'espera' : ''}`, key: `${pi}-${paso}` }, texto)),
+    h('div', { class: 'guia-loro' }, h('span', { class: `loro ${hablando ? 'hablando' : ''}`, 'aria-hidden': 'true' }, '🦜'),
+      h('div', { class: `bocadillo ${espera ? 'espera' : ''}`, key: `${pi}-${paso}` }, texto,
+        textoNarracion() ? h('button', { class: 'mini sec siempre btn-oir', title: hablando ? 'Parar' : 'Escuchar esto', 'aria-label': hablando ? 'Parar' : 'Escuchar esto',
+          onclick: () => (hablando ? (pararVoz(), hablando = false, pintar()) : narrarAhora()) }, hablando ? '■' : '▶') : null)),
     h('span', { class: 'cuenta' }, `${doc.screens.length > 1 ? `${pi + 1}/${doc.screens.length}` : ''}${doc.screens.length > 1 && total ? ' · ' : ''}${total ? `paso ${paso}/${total}` : ''}`),
     total ? h('button', { class: 'sec siempre', title: 'Reproducir los pasos solos', disabled: espera || paso >= total, onclick: alternarAuto }, auto ? '⏸' : '⏵ Auto') : null,
     (doc.hints ?? []).length ? h('button', { class: 'sec siempre', disabled: nivelPista >= doc.hints.length, onclick: darPista }, `💡 Pista${nivelPista ? ` ${nivelPista}/${doc.hints.length}` : ''}`) : null,

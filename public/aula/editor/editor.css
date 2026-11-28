@@ -290,3 +290,55 @@ button.primario { box-shadow: 2px 2px 0 #0b1518; }
 .estacion-nombre small { color: var(--suave); font-size: 11px; }
 .enlace-mapa { color: var(--acento-2); font-weight: 600; text-decoration: none; padding: 4px 0; }
 .mapa-juego .botones { display: flex; justify-content: flex-end; }
+
+/* narración */
+.fila-audio { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.progreso-audio:empty { display: none; }
+ol.guion { margin: 0; padding-left: 1.3em; display: grid; gap: 4px; font-size: 12px; }
+ol.guion small { color: var(--suave); font-family: "Silkscreen", monospace; font-size: 9px; }
+
+/* estado del back */
+.estado-servicio { font-size: 13px; font-weight: 600; padding: 6px 10px; border-radius: 4px; }
+.estado-servicio.ok { background: var(--ok-suave); color: var(--ok); }
+.estado-servicio.mal { background: var(--mal-suave); color: var(--mal); }
+.aviso-back { font-size: 12px; color: var(--mal); max-width: 260px; }
+.aviso-back:empty { display: none; }
+.btn-mapa + .btn-mapa { margin-top: -6px; }
+.lista-audio { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 260px; overflow: auto; }
+.lista-audio li { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: baseline; padding: 5px 8px; border: 1px solid var(--borde); border-radius: 4px; font-size: 13px; }
+.lista-audio li small { color: var(--suave); font-size: 11px; }
+.lista-audio li b { font: 600 12px "JetBrains Mono", monospace; color: var(--suave); }
+.lista-audio li.ok b { color: var(--ok); } .lista-audio li.sin { opacity: .55; }
+.progreso-curso { height: 8px; border: 1px solid var(--borde); border-radius: 99px; overflow: hidden; background: #fff; }
+.progreso-curso > div { height: 100%; width: 0; background: var(--acento); transition: width .3s; }
+
+/* ---------- ajustes (antes "propiedades") ---------- */
+.intro-ajustes { margin: 0; padding: 8px 10px; background: var(--fondo); border-radius: 4px; }
+.inspector h3.seccion-titulo { font: 600 14px "Space Grotesk", "Inter", sans-serif; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--borde); }
+.inspector > h3.seccion-titulo:first-of-type { border-top: 0; padding-top: 0; }
+.layouts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.layout-op { display: grid; gap: 5px; justify-items: center; padding: 8px 6px; font-size: 12px; background: #fff; }
+.layout-op.activo { border-color: var(--acento); background: var(--acento-suave); color: var(--acento-2); font-weight: 600; }
+.mini-layout { display: grid; gap: 3px; width: 64px; height: 40px; }
+.mini-layout i { background: #c9cfc4; border-radius: 2px; }
+.layout-op.activo .mini-layout i { background: var(--acento); opacity: .75; }
+.ml-simple { grid-template-areas: "main"; }
+.ml-code-state { grid-template-columns: 3fr 2fr; grid-template-areas: "left right" "bottom bottom"; grid-template-rows: 2fr 1fr; }
+.ml-two-columns { grid-template-columns: 1fr 1fr; grid-template-areas: "left right" "bottom bottom"; grid-template-rows: 2fr 1fr; }
+.ml-card { grid-template-areas: "center"; padding: 6px 16px; }
+.mini-layout .z-main { grid-area: main; } .mini-layout .z-left { grid-area: left; } .mini-layout .z-right { grid-area: right; }
+.mini-layout .z-bottom { grid-area: bottom; } .mini-layout .z-center { grid-area: center; }
+.segmentos { display: flex; border: 1px solid var(--borde); border-radius: 4px; overflow: hidden; }
+.segmentos .seg { flex: 1; border: 0; border-radius: 0; background: #fff; padding: 6px; }
+.segmentos .seg + .seg { border-left: 1px solid var(--borde); }
+.segmentos .seg.activo { background: var(--acento); color: #fff; font-weight: 600; }
+.campo { display: grid; gap: 4px; }
+.constructor .fila2 select { flex: 1; min-width: 0; }
+.constructor .fila2 select[hidden] { display: none; }
+.regla span { line-height: 1.4; }
+
+/* Los ajustes van al lado del lienzo, no encima: así se puede seguir haciendo clic en cualquier objeto. */
+.lienzo-marco { display: flex; gap: 12px; }
+.lienzo-marco > #lienzo { flex: 1; min-width: 0; }
+.lienzo-marco > .inspector { position: static; flex: none; width: 330px; height: 100%; box-shadow: none; }
+.intro-ajustes { padding-right: 28px; }
