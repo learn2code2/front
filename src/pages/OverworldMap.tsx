@@ -1,137 +1,173 @@
-import { useEffect, useState } from 'react'
-import { ArrowRight, Check, ChevronRight, Compass, Gamepad2, LockKeyhole, MapPinned } from 'lucide-react'
+import { useEffect, useEffectEvent, useState } from 'react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpen, Check, Compass, Flag, Keyboard, Lock, Trophy } from 'pixelarticons/react'
 import { PixelCanvas } from '../components/PixelCanvas.tsx'
-import { canWalk, drawOverworld, mapHeight, mapWidth, nodes, spawn } from '../game/overworldArt.ts'
-import { isUnlocked, kindLabel } from '../game/worlds.ts'
+import type { Avatar } from '../game/avatar.ts'
+import { nextStation } from '../game/mapRoutes.ts'
+import type { Direction } from '../game/mapRoutes.ts'
+import { drawOverworld, mapHeight, mapWidth, nodes, routePoints, stationPosition } from '../game/overworldArt.ts'
+import { canVisitIsland, kindLabel, roomLock } from '../game/worlds.ts'
 import type { World } from '../types/world.ts'
 
-const movement: Record<string, [number, number]> = {
-  arrowup: [0, -1], w: [0, -1], arrowdown: [0, 1], s: [0, 1],
-  arrowleft: [-1, 0], a: [-1, 0], arrowright: [1, 0], d: [1, 0],
+const keys: Record<string, Direction> = {
+  arrowup: 'up', w: 'up', arrowdown: 'down', s: 'down',
+  arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right',
 }
+const controls = [
+  { direction: 'up', icon: ArrowUp, label: 'Arriba' },
+  { direction: 'left', icon: ArrowLeft, label: 'Izquierda' },
+  { direction: 'down', icon: ArrowDown, label: 'Abajo' },
+  { direction: 'right', icon: ArrowRight, label: 'Derecha' },
+] as const
 
-export function OverworldMap({ world, completed }: { world: World; completed: string[] }) {
+export function OverworldMap({ world, completed, avatar }: { world: World; completed: string[]; avatar: Avatar }) {
   const rooms = world.islands.flatMap(({ rooms }) => rooms)
-  const target = rooms.find(({ id }) => !completed.includes(id))
-  const [position, setPosition] = useState({ ...spawn, direction: 1, frame: 1 })
+  const [selected, setSelected] = useState(() => {
+    const requested = new URLSearchParams(location.search).get('puesto')
+    return requested && canVisitIsland(world, requested, completed) ? requested : rooms[0].id
+  })
+  const [journey, setJourney] = useState<{ from: string; to: string } | null>(null)
+  const [pose, setPose] = useState(() => ({ ...stationPosition(selected), direction: 1, frame: 1 }))
   const [notice, setNotice] = useState('')
+  const current = rooms.find(({ id }) => id === selected)!
+  const island = world.islands.find(({ rooms }) => rooms.includes(current))!
+  const lock = roomLock(world, selected, completed)
+  const finished = rooms.filter(({ id }) => completed.includes(id)).length
+  const link = `/play/${world.id}/${selected}`
 
   useEffect(() => {
-    const held = new Set<string>()
-    let current = { ...spawn }
-    let time = 0
-    let direction = 1
-    let frameId = 0
-    let nearNode = -1
-    const rooms = world.islands.flatMap(({ rooms }) => rooms)
-
-    function update(now: number) {
-      const dt = Math.min(now - (time || now), 40) / 1000
-      time = now
-      let x = 0
-      let y = 0
-      held.forEach((key) => { x += movement[key][0]; y += movement[key][1] })
-      if (x || y) {
-        x = Math.sign(x)
-        y = Math.sign(y)
-        const scale = dt * 83 / Math.hypot(x, y)
-        const next = { x: current.x + x * scale, y: current.y + y * scale }
-        direction = x < 0 ? 2 : x > 0 ? 0 : y < 0 ? 3 : 1
-        const node = nodes.findIndex(({ x, y }) => Math.hypot(x - next.x, y - next.y) < 10)
-        if (node >= 0) {
-          const id = rooms[node].id
-          if (isUnlocked(world, id, completed)) {
-            location.assign(`/play/${world.id}/${id}${location.hash}`)
-            return
-          }
-          if (node !== nearNode) setNotice(`Sala ${id} bloqueada. Completa la sala anterior para desbloquearla.`)
-        } else if (canWalk(next.x, next.y)) {
-          current = next
-        }
-        nearNode = node
-        setPosition({ ...current, direction, frame: [0, 1, 2, 1][Math.floor(now / 110) % 4] })
-      }
-      frameId = requestAnimationFrame(update)
+    if (!journey) return
+    const points = routePoints(journey.from, journey.to)
+    const lengths = points.slice(1).map(({ x, y }, i) => Math.hypot(x - points[i].x, y - points[i].y))
+    const total = lengths.reduce((sum, length) => sum + length, 0)
+    const duration = Math.min(630, Math.max(240, total * 3.5))
+    const start = performance.now()
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+    let frame = 0
+    function animate(now: number) {
+      const progress = reduced ? 1 : Math.min(1, (now - start) / duration)
+      let distance = total * progress
+      let segment = 0
+      while (distance > lengths[segment] && segment < lengths.length - 1) distance -= lengths[segment++]
+      const a = points[segment]
+      const b = points[segment + 1]
+      const t = Math.min(1, distance / lengths[segment])
+      const dx = b.x - a.x
+      const dy = b.y - a.y
+      const direction = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 0 : 2) : (dy > 0 ? 1 : 3)
+      setPose({ x: a.x + dx * t, y: a.y + dy * t, direction, frame: progress < 1 ? [0, 1, 2, 1][Math.floor((now - start) / 87) % 4] : 1 })
+      if (progress < 1) frame = requestAnimationFrame(animate)
     }
-    function down(event: KeyboardEvent) {
-      if (event.metaKey || event.ctrlKey || event.altKey
-        || (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, button, a'))) return
-      const key = event.key.toLowerCase()
-      if (!Object.hasOwn(movement, key)) return
+    frame = requestAnimationFrame(animate)
+    return () => cancelAnimationFrame(frame)
+  }, [journey])
+
+  function choose(id: string, focusStation = false) {
+    if (!canVisitIsland(world, id, completed)) {
+      setNotice(`Paso a ${id} cerrado. ${roomLock(world, id, completed)}`)
+      return
+    }
+    setNotice('')
+    if (id === selected) return
+    setJourney({ from: selected, to: id })
+    setSelected(id)
+    if (focusStation) document.getElementById(`station-${id}`)?.focus({ preventScroll: true })
+    const url = new URL(location.href)
+    url.searchParams.set('puesto', id)
+    history.replaceState(null, '', url)
+  }
+
+  function handleKey(event: KeyboardEvent) {
+    if (event.defaultPrevented || event.repeat || event.metaKey || event.ctrlKey || event.altKey || document.querySelector('dialog[open]')) return
+    const element = event.target instanceof HTMLElement ? event.target : null
+    const key = event.key.toLowerCase()
+    const direction = Object.hasOwn(keys, key) ? keys[key] : undefined
+    const interactive = element?.closest('input, textarea, select, button, a')
+    const focusedStation = interactive?.getAttribute('data-station')
+    if (direction && (!interactive || interactive.hasAttribute('data-map-control'))) {
       event.preventDefault()
-      held.add(key)
+      const id = nextStation(selected, direction)
+      if (id) choose(id, Boolean(focusedStation))
+    } else if (event.key === 'Enter' && (!interactive || focusedStation)) {
+      event.preventDefault()
+      if (focusedStation && focusedStation !== selected) choose(focusedStation)
+      else if (lock) setNotice(lock)
+      else location.assign(link)
     }
-    function up(event: KeyboardEvent) {
-      if (held.delete(event.key.toLowerCase()) && !held.size) setPosition({ ...current, direction, frame: 1 })
-    }
-    function clear() {
-      held.clear()
-      setPosition({ ...current, direction, frame: 1 })
-    }
-    frameId = requestAnimationFrame(update)
-    window.addEventListener('keydown', down)
-    window.addEventListener('keyup', up)
-    window.addEventListener('blur', clear)
-    return () => {
-      cancelAnimationFrame(frameId)
-      window.removeEventListener('keydown', down)
-      window.removeEventListener('keyup', up)
-      window.removeEventListener('blur', clear)
-    }
-  }, [world, completed])
+  }
 
-  const link = (id: string) => `/play/${world.id}/${id}${location.hash}`
-  const lockedMessage = (id: string) => setNotice(`Sala ${id} bloqueada. Completa la sala anterior para desbloquearla.`)
-  const ranking = rooms.filter(({ id }) => completed.includes(id)).length
+  const onMapKey = useEffectEvent(handleKey)
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => onMapKey(event)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
-  return <main className="page">
-    <div className="eyebrow"><Compass size={15} /> CAMPAÑA DE APRENDIZAJE <ChevronRight size={13} /> MUNDO 01</div>
-    <div className="page-heading">
-      <div><h1>{world.title}</h1><p>{world.description}</p></div>
-      <div className="hero-stat"><span className="stat-dot" /><div><strong>{ranking}/{rooms.length} salas</strong><small>PROGRESO DEL MUNDO</small></div></div>
+  return <main className="page map-page" onKeyDown={(event) => handleKey(event.nativeEvent)}>
+    <div className="page-heading map-heading">
+      <div><div className="eyebrow">CARTUCHO 01 <span /> BUCLES Y ARRAYS</div><h1>{world.title}</h1></div>
+      <div className="map-progress">
+        <span>{finished}/{rooms.length} salas</span>
+        <div aria-hidden="true">{rooms.map(({ id }) => <i key={id} className={completed.includes(id) ? 'filled' : ''} />)}</div>
+      </div>
     </div>
-    <div className="map-grid">
-      <section className="panel map-panel" aria-label="Mapa de exploración">
-        <div className="panel-heading"><div className="heading-icon"><MapPinned size={18} /></div><div><h2>Mapa de exploración</h2><p>Elige una sala o camina hasta ella.</p></div><span className="chip ml-auto">02 ISLAS</span></div>
+    <div className="navigation-deck">
+      <section className="map-panel" aria-label="Mapa de exploración" tabIndex={0}>
+        <div className="map-ribbon"><span><Compass aria-hidden="true" /> Carta de navegación</span><span>03 ISLAS · 09 PUESTOS</span></div>
         <div className="map-scene">
-          <PixelCanvas width={mapWidth} height={mapHeight} label="Dos islas, unidas por un puente, con seis salas."
-            draw={(ctx, avatar) => drawOverworld(ctx, avatar, position)} />
-          <div className="map-tag">CARTA NÁUTICA <span>·</span> EPS</div>
-          <div className="map-compass" aria-hidden="true">N<div>✦</div></div>
-          {world.islands.map(({ id, name }) => <div key={id} className={`island-label island-${id}`}><b>ISLA 0{id}</b><span>{name}</span></div>)}
-          {rooms.map((room, i) => {
-            const open = isUnlocked(world, room.id, completed)
+          <PixelCanvas width={mapWidth} height={mapHeight} label="Tres islas conectadas por puentes."
+            draw={(ctx) => drawOverworld(ctx, avatar, pose)} />
+          <div className="chart-key" aria-hidden="true"><Compass /><span>N</span></div>
+          {world.islands.map(({ id, name }) => <div key={id} className={`island-label island-${id}`}><b>0{id}</b><span>{name}</span></div>)}
+          {rooms.map((room) => {
+            const locked = Boolean(roomLock(world, room.id, completed))
             const done = completed.includes(room.id)
-            const style = { left: `${nodes[i].x / mapWidth * 100}%`, top: `${nodes[i].y / mapHeight * 100}%` }
-            const label = `${room.id} ${room.name}${!open ? ' (bloqueada)' : ''}`
-            const content = <>{done ? <Check size={14} /> : open ? <span>{room.id}</span> : <LockKeyhole size={13} />}</>
-            return open
-              ? <a key={room.id} className={`map-node ${done ? 'done' : 'open'}`} style={style} href={link(room.id)} aria-label={label}>{content}</a>
-              : <button key={room.id} type="button" className="map-node locked" style={style} aria-label={label} onClick={() => lockedMessage(room.id)}>{content}</button>
+            const { x, y } = nodes[room.id]
+            const Icon = done ? Check : locked ? Lock : room.kind === 'exam' ? Flag : BookOpen
+            return <button key={room.id} id={`station-${room.id}`} type="button" data-map-control="" data-station={room.id}
+              style={{ left: `${x / mapWidth * 100}%`, top: `${y / mapHeight * 100}%` }}
+              className={`map-node ${done ? 'done' : locked ? 'locked' : 'open'}`} aria-current={selected === room.id ? 'location' : undefined}
+              aria-label={`${room.id} ${room.name}${locked ? ' (bloqueada)' : ''}`} onClick={() => choose(room.id)}>
+              {selected === room.id ? <span>{room.id}</span> : <Icon aria-hidden="true" />}
+            </button>
           })}
-          {notice && <div className="map-notice" role="status"><LockKeyhole size={15} />{notice}<button type="button" onClick={() => setNotice('')} aria-label="Cerrar aviso">×</button></div>}
         </div>
-        <div className="map-footer"><span><Gamepad2 size={16} /> <kbd>WASD</kbd> / <kbd>↑ ↓ ← →</kbd> Moverse</span><span><i /> Disponible <i className="locked" /> Bloqueada</span></div>
+        <div className="map-footer"><span><Keyboard aria-hidden="true" /> <kbd>WASD</kbd> / <kbd>↑ ↓ ← →</kbd> Un puesto por pulsación</span>
+          <span><i /> Abierto <i className="locked" /> Cerrado</span></div>
       </section>
-      <aside className="panel itinerary">
-        <div className="panel-heading"><div className="heading-icon"><Compass size={18} /></div><div><h2>Cuaderno de ruta</h2><p>Una sala a la vez.</p></div></div>
-        <div className="itinerary-body">
-          {world.islands.map((island) => <section key={island.id}>
-            <div className="eyebrow">ISLA 0{island.id} <span className="rule" /></div>
-            <h3>{island.name}</h3>
-            {island.rooms.map((room) => {
-              const open = isUnlocked(world, room.id, completed)
-              const done = completed.includes(room.id)
-              const content = <><span className="room-number">{room.id}</span><span><strong>{room.name}</strong><small>{kindLabel[room.kind]}</small></span>{done ? <Check size={15} /> : open ? <ChevronRight size={15} /> : <LockKeyhole size={14} />}</>
-              return open
-                ? <a key={room.id} className={`itinerary-row ${target?.id === room.id ? 'current' : ''}`} href={link(room.id)}>{content}</a>
-                : <button key={room.id} type="button" className="itinerary-row locked" onClick={() => lockedMessage(room.id)}>{content}</button>
-            })}
-          </section>)}
-          {target ? <a className="button primary w-full" href={link(target.id)}>Continuar exploración <ArrowRight size={17} /></a>
-            : <div className="success"><Check size={17} /> Archipiélago completado</div>}
+      <aside className="navigation-console" aria-label="Control del mapa">
+        <div className="console-header"><span>PUESTO {selected}</span><span>{kindLabel[current.kind]}</span></div>
+        <div className="console-room" aria-live="polite"><span>{island.name}</span><h2>{current.name}</h2><p>{current.objective}</p></div>
+        <ul className="console-stamps" aria-label="Puestos de esta isla">
+          {island.rooms.map((room) => <li key={room.id}>
+            <button type="button" data-map-control="" data-station={room.id} aria-current={selected === room.id ? 'location' : undefined}
+              onClick={() => choose(room.id)}>
+              <span>{room.kind === 'exam' ? 'Faro' : room.kind === 'practice' ? 'Taller' : 'Teoría'}</span>
+              {completed.includes(room.id) ? <Check aria-label="Completado" /> : roomLock(world, room.id, completed) ? <Lock aria-label="Cerrado" /> : <span>{room.id}</span>}
+            </button>
+          </li>)}
+        </ul>
+        {lock ? <p className="console-lock"><Lock aria-hidden="true" /> {lock}</p>
+          : <a className="button primary enter-station" href={link}>Entrar a la sala <span>↵</span></a>}
+        <p className="navigation-note" role="status">{notice}</p>
+        <div className="direction-pad" aria-label="Moverse por el mapa">
+          {controls.map(({ direction, icon: Icon, label }) => {
+            const id = nextStation(selected, direction)
+            return <button key={direction} type="button" data-map-control="" data-direction={direction}
+              aria-label={id ? `${label}: ir a ${id}` : `${label}: sin ruta`} disabled={!id} onClick={() => id && choose(id)}>
+              <Icon aria-hidden="true" />
+            </button>
+          })}
         </div>
+        <small>Selecciona un puesto y pulsa Entrar.</small>
       </aside>
     </div>
+    <div className="island-board" aria-label="Progreso por isla">
+      {world.islands.map(({ id, name, rooms }) => <section key={id}>
+        <span className="island-number">0{id}</span><div><h2>{name}</h2>
+          <p>{rooms.filter(({ id }) => completed.includes(id)).length}/{rooms.length} salas</p></div>
+        {rooms.every(({ id }) => completed.includes(id)) && <Check aria-hidden="true" />}
+      </section>)}
+    </div>
+    {finished === rooms.length && <div className="campaign-finish"><Trophy aria-hidden="true" /> Expedición completada</div>}
   </main>
 }

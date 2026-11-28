@@ -1,89 +1,129 @@
-import { drawAvatar, pixelShape, rect } from '../components/PixelCanvas.tsx'
-import type { Sprite } from '../components/PixelCanvas.tsx'
+import { pixelShape, rect } from '../components/PixelCanvas.tsx'
+import { drawAvatar } from './avatarArt.ts'
+import type { Avatar } from './avatar.ts'
 
-export const mapWidth = 440
-export const mapHeight = 256
-export const nodes = [
-  { x: 88, y: 151 }, { x: 135, y: 114 }, { x: 181, y: 137 },
-  { x: 274, y: 117 }, { x: 321, y: 86 }, { x: 367, y: 110 },
+type Point = [number, number]
+type Colorway = readonly [sand: string, cliff: string, grass: string, shade: string, light: string]
+export const mapWidth = 480
+export const mapHeight = 258
+
+const amber: Colorway = ['#efd499', '#b87559', '#acbd68', '#829f63', '#d9d887']
+const moss: Colorway = ['#e3c996', '#a77e68', '#74aa85', '#538b75', '#a3c599']
+const violet: Colorway = ['#ead1a8', '#946771', '#a6a2c6', '#7d85ac', '#cec4e0']
+
+const islands: { x: number; y: number; shore: Point[]; color: Colorway; rooms: Point[]; grove: Point[] }[] = [
+  { x: 161, y: 20, color: amber,
+    shore: [[0, 41], [13, 41], [13, 23], [32, 23], [32, 13], [62, 13], [62, 2], [108, 2], [108, 10], [134, 10], [134, 22], [153, 22], [153, 63], [142, 63], [142, 79], [113, 79], [113, 88], [67, 88], [67, 81], [25, 81], [25, 72], [0, 72]],
+    rooms: [[55, 40], [115, 33], [68, 75]], grove: [[28, 53], [45, 26], [139, 45], [108, 72]] },
+  { x: 29, y: 137, color: moss,
+    shore: [[0, 36], [18, 36], [18, 22], [29, 22], [29, 11], [67, 11], [67, 0], [115, 0], [115, 11], [145, 11], [145, 39], [156, 39], [156, 64], [137, 64], [137, 83], [103, 83], [103, 94], [46, 94], [46, 81], [16, 81], [16, 65], [0, 65]],
+    rooms: [[37, 43], [76, 69], [117, 36]], grove: [[25, 66], [58, 32], [98, 17], [127, 66], [59, 86]] },
+  { x: 298, y: 132, color: violet,
+    shore: [[0, 33], [15, 33], [15, 18], [33, 18], [33, 10], [63, 10], [63, 0], [112, 0], [112, 13], [135, 13], [135, 23], [153, 23], [153, 63], [140, 63], [140, 78], [112, 78], [112, 91], [64, 91], [64, 84], [38, 84], [38, 70], [11, 70], [11, 57], [0, 57]],
+    rooms: [[40, 43], [79, 65], [116, 29]], grove: [[25, 57], [56, 27], [85, 17], [125, 58], [103, 74]] },
 ]
-export const spawn = { x: 52, y: 177 }
-const terrain: [number, number][] = [[0, 34], [18, 34], [18, 20], [46, 20], [46, 10], [88, 10], [88, 0], [133, 0], [133, 10], [154, 10], [154, 22], [176, 22], [176, 58], [160, 58], [160, 73], [136, 73], [136, 84], [96, 84], [96, 96], [42, 96], [42, 87], [17, 87], [17, 74], [0, 74]]
-const origins = [[33, 93], [231, 65]] as const
-const bridgeStart = 3
 
-export function canWalk(x: number, y: number) {
-  const a = nodes[bridgeStart - 1]
-  const b = nodes[bridgeStart]
-  if (x >= a.x && x <= b.x && Math.abs(y - (a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x))) <= 6) return true
-  return origins.some(([ox, oy]) => {
-    let inside = false
-    for (let i = 0; i < terrain.length; i++) {
-      const [ax, ay] = terrain[i]
-      const [bx, by] = terrain[(i + 1) % terrain.length]
-      if ((ay > y - oy) !== (by > y - oy) && x - ox < ax + (bx - ax) * (y - oy - ay) / (by - ay)) inside = !inside
-    }
-    return inside
-  })
+export const nodes = Object.fromEntries(islands.flatMap(({ x, y, rooms }, i) =>
+  rooms.map(([a, b], j) => [`${i + 1}-${j + 1}`, { x: x + a, y: y + b }])))
+const bridges: { between: [string, string]; ends: [Point, Point] }[] = [
+  { between: ['1', '2'], ends: [[196, 94], [149, 155]] },
+  { between: ['1', '3'], ends: [[283, 93], [331, 155]] },
+  { between: ['2', '3'], ends: [[171, 195], [311, 187]] },
+]
+
+export function stationPosition(id: string) {
+  const { x, y } = nodes[id]
+  return { x: x - 15, y: y + 9 }
 }
 
-function island(ctx: CanvasRenderingContext2D, x: number, y: number, east: boolean) {
-  for (const [shift, color] of [[11, '#143f51'], [7, '#337372'], [4, '#d5a96e'], [0, '#edcb93']] as const)
-    pixelShape(ctx, color, terrain.map(([a, b]) => [a + x, b + y + shift]))
-  pixelShape(ctx, east ? '#7caa86' : '#93bc78', terrain.map(([a, b]) => [x + 8 + a * .91, y + 7 + b * .84]))
-  pixelShape(ctx, east ? '#699779' : '#80ad69', [[x + 14, y + 55], [x + 57, y + 55],
-    [x + 57, y + 72], [x + 99, y + 72], [x + 99, y + 84], [x + 36, y + 84], [x + 36, y + 72], [x + 14, y + 72]])
-  for (const [dx, dy] of [[25, 41], [45, 73], [69, 29], [106, 18], [145, 32], [148, 62], [117, 66]]) {
-    rect(ctx, '#ffefac', x + dx, y + dy, 2, 2)
-    rect(ctx, '#608f67', x + dx + 5, y + dy + 3, 4, 1)
+export function routePoints(from: string, to: string) {
+  const [a] = from.split('-')
+  const [b] = to.split('-')
+  const bridge = a === b ? undefined : bridges.find(({ between }) => between.includes(a) && between.includes(b))
+  const turns = bridge ? (bridge.between[0] === a ? bridge.ends : [...bridge.ends].reverse()) : []
+  return [stationPosition(from), ...turns.map(([x, y]) => ({ x, y })), stationPosition(to)]
+}
+
+function segment([ax, ay]: Point, [bx, by]: Point, step: number, draw: (x: number, y: number) => void) {
+  const count = Math.ceil(Math.hypot(bx - ax, by - ay) / step)
+  for (let i = 0; i <= count; i++) draw(ax + (bx - ax) * i / count, ay + (by - ay) * i / count)
+}
+
+function foliage(ctx: CanvasRenderingContext2D, x: number, y: number, color: Colorway, pine: boolean) {
+  rect(ctx, color[3], x - 7, y - 1, 15, 5)
+  rect(ctx, '#8f6252', x - 1, y - 9, 4, 10)
+  rect(ctx, '#c08963', x - 1, y - 7, 1, 8)
+  if (pine) {
+    for (let i = 0; i < 3; i++) rect(ctx, '#30585c', x - 3 - i * 2, y - 23 + i * 5, 8 + i * 4, 7)
+    rect(ctx, color[4], x - 2, y - 22, 3, 7)
+  } else {
+    rect(ctx, '#3c685d', x - 8, y - 16, 17, 10)
+    rect(ctx, '#4c846a', x - 9, y - 20, 18, 9)
+    rect(ctx, color[4], x - 5, y - 22, 10, 4)
+    rect(ctx, '#44755f', x - 12, y - 15, 7, 6)
+    rect(ctx, '#5a9474', x + 6, y - 16, 6, 6)
   }
 }
 
-function palm(ctx: CanvasRenderingContext2D, x: number, y: number) {
-  rect(ctx, '#5b8161', x - 7, y + 1, 14, 3)
-  rect(ctx, '#916746', x - 1, y - 16, 4, 19)
-  rect(ctx, '#ddb080', x, y - 15, 1, 15)
-  pixelShape(ctx, '#3b836b', [[x - 13, y - 14], [x - 9, y - 20], [x - 3, y - 20], [x - 3, y - 24],
-    [x + 5, y - 24], [x + 5, y - 20], [x + 12, y - 20], [x + 16, y - 14], [x + 7, y - 14],
-    [x + 7, y - 10], [x + 3, y - 10], [x, y - 16], [x - 5, y - 12], [x - 10, y - 12], [x - 8, y - 16]])
-  rect(ctx, '#72ad78', x - 3, y - 22, 8, 2)
+function site(ctx: CanvasRenderingContext2D, x: number, y: number, kind: number, color: Colorway) {
+  rect(ctx, color[3], x - 15, y - 4, 31, 11)
+  if (kind === 2) {
+    rect(ctx, '#564757', x - 7, y - 29, 14, 31)
+    rect(ctx, '#eed6af', x - 5, y - 25, 10, 26)
+    rect(ctx, '#bd715d', x - 5, y - 14, 10, 5)
+    rect(ctx, '#917663', x - 2, y - 6, 4, 7)
+    rect(ctx, '#ffdf84', x - 6, y - 29, 12, 7)
+    rect(ctx, '#805364', x - 8, y - 31, 16, 3)
+    rect(ctx, '#805364', x - 4, y - 33, 8, 2)
+  } else {
+    rect(ctx, '#67545b', x - 11, y - 17, 22, 18)
+    rect(ctx, kind ? '#cf967b' : '#f1d5a5', x - 9, y - 15, 18, 15)
+    rect(ctx, '#443e54', x - 2, y - 9, 5, 9)
+    rect(ctx, '#5d777d', x - 8, y - 12, 4, 4)
+    rect(ctx, '#eed4a5', x - 8, y - 10, 4, 1)
+    const roof = kind ? '#5d6a82' : '#986170'
+    for (let row = 0; row < 3; row++) rect(ctx, roof, x - 7 - row * 2, y - 23 + row * 3, 14 + row * 4, 4)
+    rect(ctx, '#cf9583', x - 6, y - 23, 11, 1)
+  }
 }
 
-export function drawOverworld(ctx: CanvasRenderingContext2D, avatar: Sprite, position: { x: number; y: number; direction: number; frame: number }) {
-  rect(ctx, '#245b69', 0, 0, mapWidth, mapHeight)
-  for (let band = 0; band < 8; band++) {
-    rect(ctx, band % 2 ? '#285f6e' : '#265e6c', 0, band * 32, mapWidth, 32)
-    for (let i = 0; i < 10; i++) {
+export function drawOverworld(ctx: CanvasRenderingContext2D, avatar: Avatar, position: { x: number; y: number; direction: number; frame: number }) {
+  rect(ctx, '#174855', 0, 0, mapWidth, mapHeight)
+  for (let band = 0; band < 10; band++) {
+    rect(ctx, band % 2 ? '#215762' : '#205360', 0, band * 27, mapWidth, 27)
+    for (let i = 0; i < 12; i++) {
       const x = (i * 47 + band * 63) % mapWidth
-      const y = band * 32 + (i * 11) % 26
-      rect(ctx, '#397681', x, y, 10 + i % 3 * 3, 1)
-      rect(ctx, '#397681', x + 4, y + 2, 6, 1)
+      const y = band * 27 + (i * 11) % 23
+      rect(ctx, '#3c7780', x, y, 6 + i % 3 * 4, 1)
+      rect(ctx, '#3c7780', x + 4, y + 2, 5, 1)
     }
   }
-  origins.forEach(([x, y], i) => island(ctx, x, y, i > 0))
-  const route = [spawn, ...nodes]
-  for (let i = 1; i < route.length; i++) {
-    const a = route[i - 1]
-    const b = route[i]
-    const bridge = i === bridgeStart + 1
-    const count = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / (bridge ? 5 : 6))
-    for (let part = 0; part <= count; part++) {
-      const x = a.x + (b.x - a.x) * part / count
-      const y = a.y + (b.y - a.y) * part / count
-      if (bridge) rect(ctx, '#31535a', x - 3, y - 4, 8, 13)
-      rect(ctx, bridge ? '#c49a6c' : '#e6d297', x - 2, y - 2, bridge ? 4 : 3, bridge ? 8 : 3)
-    }
+  for (const { ends: [[ax, ay], [bx, by]] } of bridges) {
+    segment([ax, ay], [bx, by], 4, (x, y) => {
+      rect(ctx, '#234950', x - 4, y - 5, 9, 13)
+      rect(ctx, '#b58a60', x - 3, y - 4, 7, 8)
+      rect(ctx, '#e0b983', x - 3, y - 4, 6, 2)
+    })
   }
-  palm(ctx, 63, 145)
-  palm(ctx, 101, 190)
-  palm(ctx, 163, 164)
-  palm(ctx, 261, 98)
-  palm(ctx, 301, 139)
-  palm(ctx, 386, 99)
-  palm(ctx, 391, 124)
-  rect(ctx, '#dbb783', 195, 224, 15, 3)
-  rect(ctx, '#8b664c', 198, 227, 9, 2)
-  rect(ctx, '#e9e5c8', 199, 216, 7, 7)
-  rect(ctx, '#756451', 198, 214, 1, 10)
+  islands.forEach(({ x, y, shore, color, rooms, grove }, index) => {
+    const [sand, cliff, grass, shade, light] = color
+    for (const [shift, fill] of [[12, '#204d5e'], [9, '#397880'], [5, cliff], [0, sand]] as const) {
+      pixelShape(ctx, fill, shore.map(([a, b]) => [a + x, b + y + shift]))
+    }
+    pixelShape(ctx, grass, shore.map(([a, b]) => [x + 7 + Math.round(a * .90), y + 6 + Math.round(b * .85)]))
+    for (const [[a, b], [c, d]] of [[rooms[0], rooms[1]], [rooms[1], rooms[2]], [rooms[2], rooms[0]]]) {
+      segment([x + a, y + b], [x + c, y + d], 5, (u, v) => rect(ctx, '#ead395', u, v, 3, 2))
+    }
+    for (const [a, b] of grove) {
+      rect(ctx, light, x + a + 8, y + b + 4, 2, 2)
+      rect(ctx, shade, x + a - 11, y + b + 6, 5, 1)
+      foliage(ctx, x + a, y + b, color, index !== 0)
+    }
+    rooms.forEach(([a, b], kind) => site(ctx, x + a, y + b - 6, kind, color))
+  })
+  rect(ctx, '#dcb786', 242, 224, 22, 4)
+  rect(ctx, '#937051', 246, 228, 15, 3)
+  pixelShape(ctx, '#f2e0b4', [[245, 221], [251, 208], [253, 208], [253, 221]])
+  pixelShape(ctx, '#d2ab83', [[255, 212], [263, 221], [255, 221]])
   drawAvatar(ctx, avatar, position.x, position.y, position.direction, position.frame)
 }
