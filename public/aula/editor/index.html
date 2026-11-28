@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Editor · Code2Escape</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=Silkscreen&family=JetBrains+Mono:wght@400;600&display=swap">
+  <link rel="stylesheet" href="editor.css">
+</head>
+<body>
+  <header class="cab">
+    <strong>Editor de contenidos</strong>
+    <span class="sep"></span>
+    <button id="deshacer" class="mini" title="Deshacer (Ctrl+Z)">↶</button>
+    <button id="rehacer" class="mini" title="Rehacer (Ctrl+Shift+Z)">↷</button>
+    <span id="validez" class="validez"></span>
+    <button id="ver-json" class="mini">{ } JSON</button>
+    <button id="probar" class="mini primario">▶ Probar como alumno</button>
+    <button id="reset" class="mini peligro" title="Borra lo guardado y recarga los ejemplos">Restaurar ejemplos</button>
+  </header>
+
+  <aside class="arbol" id="arbol"></aside>
+
+  <main class="centro">
+    <div class="barra-pantallas" id="pantallas"></div>
+    <div class="lienzo-marco"><iframe id="lienzo" src="../player/player.html" sandbox="allow-scripts allow-same-origin" title="Lienzo"></iframe><div id="propuesta"></div><section class="inspector" id="inspector" hidden></section></div>
+    <div class="tira" id="tira"></div>
+    <div class="eventos" id="eventos" hidden></div>
+  </main>
+
+  <aside class="lateral chat" id="chat"></aside>
+
+  <dialog id="modal"><div class="modal-cab"><h2 id="modal-titulo"></h2><button class="mini" onclick="this.closest('dialog').close()">✕</button></div><div id="modal-cuerpo"></div></dialog>
+  <script type="module" src="editor.js"></script>
+</body>
+</html>

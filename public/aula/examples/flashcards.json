@@ -1,0 +1,184 @@
+{
+  "format": "classroom-artifact/1",
+  "id": "art_repaso",
+  "title": "Repaso: bucles y listas",
+  "kind": "theory",
+  "concepts": [
+    "range",
+    "accumulator",
+    "lists",
+    "functions"
+  ],
+  "language": "python",
+  "completion": "all_interactives_solved",
+  "hints": [],
+  "screens": [
+    {
+      "id": "s1",
+      "layout": "card",
+      "steps": [],
+      "rules": [],
+      "objects": [
+        {
+          "id": "d1",
+          "type": "deck",
+          "zone": "center",
+          "shuffle": true,
+          "repeatFailed": true,
+          "cards": [
+            {
+              "id": "c1",
+              "concept": "range",
+              "front": "¿Qué números produce `range(3)`?",
+              "back": "`range(n)` empieza en 0 y se para **antes** de n.",
+              "options": [
+                {
+                  "id": "a",
+                  "text": "0, 1, 2",
+                  "correct": true
+                },
+                {
+                  "id": "b",
+                  "text": "1, 2, 3",
+                  "misconception": "range-starts-at-one",
+                  "feedback": "Si no se indica, el inicio es 0."
+                },
+                {
+                  "id": "c",
+                  "text": "0, 1, 2, 3",
+                  "misconception": "range-includes-end",
+                  "feedback": "El final no se incluye."
+                }
+              ]
+            },
+            {
+              "id": "c2",
+              "concept": "range",
+              "front": "`range(1, 4)` incluye el número 4.",
+              "back": "El final nunca se incluye: da 1, 2 y 3.",
+              "options": [
+                {
+                  "id": "v",
+                  "text": "Verdadero",
+                  "misconception": "range-includes-end",
+                  "feedback": "range se para antes del final."
+                },
+                {
+                  "id": "f",
+                  "text": "Falso",
+                  "correct": true
+                }
+              ]
+            },
+            {
+              "id": "c3",
+              "concept": "accumulator",
+              "front": "Tras `total = 0` y `for n in [2, 3]: total += n`, ¿cuánto vale `total`?",
+              "back": "0 + 2 + 3 = **5**.",
+              "options": [
+                {
+                  "id": "a",
+                  "text": "5",
+                  "correct": true
+                },
+                {
+                  "id": "b",
+                  "text": "3",
+                  "misconception": "overwrites-accumulator",
+                  "feedback": "Eso pasaría con `total = n`: se quedaría solo el último."
+                },
+                {
+                  "id": "c",
+                  "text": "0",
+                  "misconception": "variable-does-not-change",
+                  "feedback": "`+=` sí cambia total en cada vuelta."
+                }
+              ]
+            },
+            {
+              "id": "c4",
+              "concept": "functions",
+              "front": "¿Qué devuelve una función que no tiene `return`?",
+              "back": "`None`. Mostrar con `print` no es devolver."
+            },
+            {
+              "id": "c5",
+              "concept": "lists",
+              "front": "En `nums = [4, 8, 15]`, ¿cuál es el índice del último elemento?",
+              "back": "Los índices empiezan en 0: el último es `len(nums) - 1` = **2**.",
+              "options": [
+                {
+                  "id": "a",
+                  "text": "2",
+                  "correct": true
+                },
+                {
+                  "id": "b",
+                  "text": "3",
+                  "misconception": "index-equals-length",
+                  "feedback": "3 es la longitud; el último índice es 3 - 1."
+                },
+                {
+                  "id": "c",
+                  "text": "15",
+                  "misconception": "index-vs-value",
+                  "feedback": "15 es el valor, no la posición."
+                }
+              ]
+            },
+            {
+              "id": "c6",
+              "concept": "lists",
+              "front": "`len([4, 8, 15])` vale 3.",
+              "back": "`len` cuenta elementos.",
+              "options": [
+                {
+                  "id": "v",
+                  "text": "Verdadero",
+                  "correct": true
+                },
+                {
+                  "id": "f",
+                  "text": "Falso",
+                  "misconception": "index-equals-length",
+                  "feedback": "len cuenta los elementos: hay 3."
+                }
+              ]
+            },
+            {
+              "id": "c7",
+              "concept": "accumulator",
+              "front": "¿Para qué sirve un acumulador?",
+              "back": "Para ir guardando un resultado parcial (una suma, una cuenta…) mientras se recorre una secuencia."
+            },
+            {
+              "id": "c8",
+              "concept": "operators",
+              "front": "¿Qué imprime `print(7 % 2)`?",
+              "back": "`%` es el **resto** de la división: 7 = 3 × 2 + 1.",
+              "options": [
+                {
+                  "id": "a",
+                  "text": "1",
+                  "correct": true
+                },
+                {
+                  "id": "b",
+                  "text": "3",
+                  "misconception": "mod-is-division",
+                  "feedback": "`%` da el resto, no el cociente."
+                },
+                {
+                  "id": "c",
+                  "text": "3.5",
+                  "misconception": "mod-is-division",
+                  "feedback": "Eso sería `7 / 2`."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

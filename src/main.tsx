@@ -1,7 +1,7 @@
 import { StrictMode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowLeft, Map } from 'pixelarticons/react'
+import { ArrowLeft, Map, Pencil } from 'pixelarticons/react'
 import '@fontsource/silkscreen/latin-400.css'
 import '@fontsource/inter/latin-400.css'
 import '@fontsource/inter/latin-600.css'
@@ -12,12 +12,18 @@ import { AvatarEditor } from './components/AvatarEditor.tsx'
 import type { ScreenPoint } from './components/OverworldCanvas.tsx'
 import type { Avatar } from './game/avatar.ts'
 import { DEMO_ID, roomLock } from './game/worlds.ts'
+import type { Room, World } from './types/world.ts'
+import { ArtifactRoom } from './pages/ArtifactRoom.tsx'
+import { EditorPage } from './pages/EditorPage.tsx'
 import { OverworldMap } from './pages/OverworldMap.tsx'
 import { RoomView } from './pages/RoomView.tsx'
 import { api } from './services/api.ts'
+import { artifactForRoom, publishWorld } from './services/aula.ts'
+import type { StationArtifact } from './services/aula.ts'
 import './style.css'
 
 const demoLink = `/play/${DEMO_ID}`
+publishWorld()
 type Enter = (href: string, point: ScreenPoint | null) => void
 type Iris = { href: string; point: ScreenPoint; opening: boolean }
 
@@ -38,8 +44,25 @@ function Play({ worldId, roomId, avatar, avatarControl, enter, busy }: {
   if (!room) return <Message title="Sala no encontrada" text="Elige una sala que aparezca en el mapa." href={mapLink} />
   const lock = roomLock(world, roomId, completed)
   if (lock) return <Message title="Sala bloqueada" text={lock} href={mapLink} />
-  return <RoomView room={room} avatar={avatar} mapLink={`${mapLink}?puesto=${room.id}`} frozen={busy}
-    onComplete={() => setCompleted(api.complete(world, roomId))} />
+  return <Station world={world} room={room} avatar={avatar} avatarControl={avatarControl} mapLink={`${mapLink}?puesto=${room.id}`}
+    frozen={busy} onComplete={() => setCompleted(api.complete(world, room.id))} />
+}
+
+// Una estación muestra el artifact que el profe le ha asignado en el editor; si no tiene, el minijuego original.
+function Station({ world, room, avatar, avatarControl, mapLink, frozen, onComplete }: {
+  world: World; room: Room; avatar: Avatar; avatarControl: ReactNode; mapLink: string; frozen: boolean; onComplete: () => void
+}) {
+  const [loaded, setLoaded] = useState<{ roomId: string; artifact: StationArtifact | null } | null>(null)
+  const [minigame, setMinigame] = useState(false)
+  useEffect(() => {
+    let alive = true
+    void artifactForRoom(room.id).then((artifact) => { if (alive) setLoaded({ roomId: room.id, artifact }) })
+    return () => { alive = false }
+  }, [world.id, room.id])
+  if (loaded?.roomId !== room.id) return <main className="room-console" aria-busy="true" />
+  if (loaded.artifact && !minigame) return <ArtifactRoom room={room} artifact={loaded.artifact} avatarControl={avatarControl}
+    mapLink={mapLink} onComplete={onComplete} onMinigame={() => setMinigame(true)} />
+  return <RoomView room={room} avatar={avatar} avatarControl={avatarControl} mapLink={mapLink} frozen={frozen} onComplete={onComplete} />
 }
 
 function App() {
@@ -51,6 +74,7 @@ function App() {
   const focusView = useRef(false)
   const pathname = route.split('?')[0]
   const play = /^\/play\/([a-z0-9-]{1,64})(?:\/([0-9]+-[0-9]+))?\/?$/.exec(pathname)
+  const editing = /^\/editor\/?$/.test(pathname)
   const avatarControl = <AvatarEditor avatar={avatar} onChange={(value) => { api.saveAvatar(value); setAvatar(value) }} />
   const worldId = play?.[1] ?? DEMO_ID
   const roomId = play?.[2]
@@ -121,21 +145,26 @@ function App() {
 
   const game = <Play key={route} worldId={worldId} roomId={roomId} avatar={avatar}
     avatarControl={avatarControl} enter={enter} busy={Boolean(iris)} />
-  const showingMap = (pathname === '/' || play) && !roomId && api.getWorld(worldId)
+  const world = pathname === '/' || play ? api.getWorld(worldId) : undefined
+  const activeRoom = world && roomId ? world.islands.flatMap(({ rooms }) => rooms).find(({ id }) => id === roomId) : undefined
+  const showingMap = Boolean(world && !roomId)
+  const showingRoom = Boolean(world && activeRoom && !roomLock(world, activeRoom.id, api.progress(worldId)))
+  const fullscreen = showingMap || showingRoom
   return <div className="game-shell" data-iris={iris ? iris.opening ? 'opening' : 'closing' : undefined}>
     <div className="game-frame" ref={frame} inert={Boolean(iris)}>
-    {showingMap ? game : <>
+    {fullscreen ? game : <>
     <header className="site-header">
       <div className="header-inner">
         <a className="brand" href="/" aria-label="Code2Escape, inicio">
           <span className="brand-icon" aria-hidden="true">[2]</span><strong>Code<span>2</span>Escape</strong></a>
         <nav aria-label="Navegación principal">
           <a href={demoLink} aria-current={pathname === '/' || Boolean(play) ? 'page' : undefined}><Map aria-hidden="true" /> Mapa</a>
+          <a href="/editor" aria-current={editing ? 'page' : undefined}><Pencil aria-hidden="true" /> Editor</a>
         </nav>
         {avatarControl}
       </div>
     </header>
-      {play ? game : <Message title="Página no encontrada" text="Vuelve al mapa para continuar." />}
+      {play ? game : editing ? <EditorPage /> : <Message title="Página no encontrada" text="Vuelve al mapa para continuar." />}
     </>}
     </div>
   </div>

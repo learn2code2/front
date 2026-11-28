@@ -44,6 +44,10 @@ svg { width: 20px; height: 20px; flex: none; display: inline-block }
 .brand strong span { color: #37736e }
 .header-inner nav a { display: flex; align-items: center; gap: 5px; font: 650 14px var(--heading); color: #385a57 }
 .header-inner nav a:hover { color: #172832; text-decoration: underline }
+.header-inner nav { display: flex; gap: 18px }
+.header-inner nav a[aria-current="page"] { color: #172832; text-decoration: underline; text-underline-offset: 4px }
+.editor-page { height: calc(100dvh - 68px) }
+.editor-frame { display: block; width: 100%; height: 100%; border: 0; background: #e7e6dc }
 .page { padding-block: clamp(20px, 3vw, 37px) 44px }
 .page-heading { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin: 7px 0 21px }
 .page-heading p, .empty-page p { margin-top: 7px; font-size: 14px; color: #4e5b60 }
@@ -103,7 +107,7 @@ kbd { padding: 2px 5px; background: #1d1f29; border: 1px solid #535464; color: v
 .code-view > div span { margin-left: auto; color: var(--muted); font-size: 9px }
 .code-view pre { margin: 0; padding: 5px 0; overflow-x: auto }
 .code-view pre code { display: block; padding: 3px 8px; color: #e6e1dc; font-size: clamp(10px, 1.15vw, 13px); border-left: 2px solid transparent; width: max-content; min-width: 100%; line-height: 1.52 }
-.code-view pre code span { display: inline-block; width: 20px; color: #aca8bc }
+.code-view pre code .line-no { display: inline-block; width: 20px; color: #aca8bc }
 .code-view pre code.active-line { border-color: var(--gold); background: #514339; color: #ffe0a0 }
 .phase-body, .puzzle, .completion { display: grid; justify-items: start; gap: 10px; min-width: 0 }
 .phase-body h3, .completion h3 { font: 680 18px var(--heading) }

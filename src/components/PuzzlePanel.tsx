@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { closestCenter, DndContext, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
 import { arrayMove, defaultAnimateLayoutChanges, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { ArrowDown, ArrowUp, Check, Move } from 'pixelarticons/react'
+import { ArrowDown, ArrowUp, Check, Move, Play } from 'pixelarticons/react'
 import { MemoryRack } from './MemoryPuzzle.tsx'
 import type { MemoryBoard } from './MemoryPuzzle.tsx'
 import { checkProgram } from '../game/program.ts'
@@ -24,24 +24,36 @@ function Line({ id, text, first, last, move }: {
   </li>
 }
 
-export function Choice({ options, value, select, name }: {
-  options: string[]; value: number | null; select: (value: number) => void; name: string
+export function Choice({ options, value, select, name, shortcuts = false }: {
+  options: string[]; value: number | null; select: (value: number) => void; name: string; shortcuts?: boolean
 }) {
   return <div className="choices" role="radiogroup" aria-label={name}>
-    {options.map((option, i) => <label key={i} className={value === i ? 'selected' : ''}>
-      <input type="radio" name={name} checked={value === i} onChange={() => select(i)} /><span>{option}</span>
+    {options.map((option, i) => <label key={i} className={`choice-card${value === i ? ' selected' : ''}`}>
+      <input type="radio" name={name} aria-label={option} checked={value === i} onChange={() => select(i)} />
+      {shortcuts && <kbd className="choice-key" aria-hidden="true">{i + 1}</kbd>}
+      <span className="choice-value" aria-hidden="true">{option}</span>
     </label>)}
   </div>
 }
 
-export function PuzzlePanel({ puzzle, values, exam, memory, onSolved }: {
-  puzzle: Exercise; values: number[]; exam: boolean; memory: MemoryBoard | null; onSolved: () => void
+export function PuzzlePanel({ puzzle, values, roomCode, exam, memory, tryFeedback, onTryInRoom, onSolved }: {
+  puzzle: Exercise; values: number[]; roomCode?: string; exam: boolean; memory: MemoryBoard | null
+  tryFeedback?: string; onTryInRoom?: (source: string) => void; onSolved: () => void
 }) {
   const [selection, setSelection] = useState<number | null>(null)
   const [order, setOrder] = useState(() => puzzle.type === 'blocks' ? puzzle.lines.map((_, i) => i) : [])
   const [code, setCode] = useState(puzzle.type === 'code' ? puzzle.starter : '')
   const [error, setError] = useState('')
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
+
+  function candidateSource(): string | null {
+    if (puzzle.type === 'operator' && selection !== null && roomCode) {
+      return roomCode.replace(/i\s*(?:<=|<|===|!==|>=|>)\s*datos\.length/, `i ${puzzle.options[selection]} datos.length`)
+    }
+    if (puzzle.type === 'blocks') return order.map((id) => puzzle.lines[id]).join('\n')
+    if (puzzle.type === 'code' && code.trim()) return code
+    return null
+  }
 
   function check() {
     let failure: string | null
@@ -65,6 +77,9 @@ export function PuzzlePanel({ puzzle, values, exam, memory, onSolved }: {
     setError(failure ?? '')
     if (!failure) onSolved()
   }
+
+  const canTry = !exam && Boolean(onTryInRoom) && puzzle.type !== 'memory'
+  const trySource = canTry ? candidateSource() : null
 
   return <div className="puzzle">
     <p>{puzzle.prompt}</p>
@@ -91,9 +106,14 @@ export function PuzzlePanel({ puzzle, values, exam, memory, onSolved }: {
       <textarea id="student-code" className="code-editor" value={code} maxLength={3000}
         spellCheck={false} autoCapitalize="off" onChange={(event) => setCode(event.target.value)} rows={6} />
     </>}
+    {tryFeedback && !error && <div className="try-feedback" role="status">{tryFeedback}</div>}
     {error && <div className="error" role="alert">{error}</div>}
-    <button type="button" className="button primary" disabled={(puzzle.type === 'operator' && selection === null)
-      || (puzzle.type === 'memory' && memory?.slots.includes(null)) || (puzzle.type === 'code' && !code.trim())}
-      onClick={check}><Check aria-hidden="true" />{exam ? 'Entregar examen' : 'Comprobar'}</button>
+    <div className="action-row">
+      {canTry && <button type="button" className="button" disabled={!trySource}
+        onClick={() => trySource && onTryInRoom?.(trySource)}><Play aria-hidden="true" /> Probar en la sala</button>}
+      <button type="button" className="button primary" disabled={(puzzle.type === 'operator' && selection === null)
+        || (puzzle.type === 'memory' && memory?.slots.includes(null)) || (puzzle.type === 'code' && !code.trim())}
+        onClick={check}><Check aria-hidden="true" />{exam ? 'Entregar examen' : 'Comprobar'}</button>
+    </div>
   </div>
 }
