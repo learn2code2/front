@@ -1,7 +1,7 @@
 import { StrictMode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowLeft, Map, Pencil } from 'pixelarticons/react'
+import { ArrowLeft, Home, Logout, Map, Pencil } from 'pixelarticons/react'
 import '@fontsource/silkscreen/latin-400.css'
 import '@fontsource/inter/latin-400.css'
 import '@fontsource/inter/latin-600.css'
@@ -15,6 +15,12 @@ import { DEMO_ID, roomLock } from './game/worlds.ts'
 import type { Room, World } from './types/world.ts'
 import { ArtifactRoom } from './pages/ArtifactRoom.tsx'
 import { EditorPage } from './pages/EditorPage.tsx'
+import { HomePage } from './pages/HomePage.tsx'
+import { LoginPage } from './pages/LoginPage.tsx'
+import { RolePage } from './pages/RolePage.tsx'
+import { locales, useI18n } from './i18n/index.ts'
+import type { Locale } from './i18n/index.ts'
+import { backend } from './services/backend.ts'
 import { OverworldMap } from './pages/OverworldMap.tsx'
 import { RoomView } from './pages/RoomView.tsx'
 import { api } from './services/api.ts'
@@ -75,6 +81,8 @@ function App() {
   const pathname = route.split('?')[0]
   const play = /^\/play\/([a-z0-9-]{1,64})(?:\/([0-9]+-[0-9]+))?\/?$/.exec(pathname)
   const editing = /^\/editor\/?$/.test(pathname)
+  const account = /^\/(home|login|role)\/?$/.exec(pathname)?.[1]
+  const { t, locale, setLocale } = useI18n()
   const avatarControl = <AvatarEditor avatar={avatar} onChange={(value) => { api.saveAvatar(value); setAvatar(value) }} />
   const worldId = play?.[1] ?? DEMO_ID
   const roomId = play?.[2]
@@ -158,13 +166,20 @@ function App() {
         <a className="brand" href="/" aria-label="Code2Escape, inicio">
           <span className="brand-icon" aria-hidden="true">[2]</span><strong>Code<span>2</span>Escape</strong></a>
         <nav aria-label="Navegación principal">
+          <a href="/home" aria-current={account === 'home' ? 'page' : undefined}><Home aria-hidden="true" /> {t('nav.home')}</a>
           <a href={demoLink} aria-current={pathname === '/' || Boolean(play) ? 'page' : undefined}><Map aria-hidden="true" /> Mapa</a>
           <a href="/editor" aria-current={editing ? 'page' : undefined}><Pencil aria-hidden="true" /> Editor</a>
         </nav>
+        <select className="language-select" aria-label={t('language')} value={locale}
+          onChange={(event) => setLocale(event.target.value as Locale)}>
+          {locales.map((code) => <option key={code} value={code}>{code.toUpperCase()}</option>)}
+        </select>
+        {account === 'home' && <a className="logout-link" href={backend.logoutUrl}><Logout aria-hidden="true" /> {t('nav.logout')}</a>}
         {avatarControl}
       </div>
     </header>
-      {play ? game : editing ? <EditorPage /> : <Message title="Página no encontrada" text="Vuelve al mapa para continuar." />}
+      {play ? game : editing ? <EditorPage /> : account === 'home' ? <HomePage /> : account === 'login' ? <LoginPage />
+        : account === 'role' ? <RolePage /> : <Message title="Página no encontrada" text="Vuelve al mapa para continuar." />}
     </>}
     </div>
   </div>

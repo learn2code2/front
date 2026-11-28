@@ -1,0 +1,44 @@
+/* Login, role choice and the teacher's / student's menus. */
+.account-page { max-width: 760px }
+.account-lead { color: #4e5b60; margin: 9px 0 22px }
+.account-actions, .demo-users, .form-actions { display: flex; flex-wrap: wrap; gap: 10px }
+.demo-access { margin-top: 37px; padding-top: 21px; border-top: 1px solid #aeb5a8 }
+.demo-access h2, .home-form h2 { font: 650 18px var(--heading) }
+.demo-access p { color: #4e5b60; margin: 4px 0 12px; font-size: 14px }
+.form-error { margin: 12px 0; padding: 8px 11px; border: 2px solid #a5483c; background: #f6dcd5; color: #6d2017; font-size: 14px }
+
+.role-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px }
+.role-option { display: grid; justify-items: start; gap: 8px; padding: 20px; text-align: left; border: 2px solid #2e434a;
+  background: var(--panel); color: var(--paper); box-shadow: 4px 4px #c4c9bc }
+.role-option:hover { background: #2d4250 }
+.role-option svg { width: 32px; height: 32px; color: var(--signal) }
+.role-option strong { font: 650 19px var(--heading) }
+.role-option span { color: var(--muted); font-size: 14px; line-height: 1.5 }
+
+.home-page .page-heading h1 { font-size: clamp(28px, 3.6vw, 44px) }
+.home-form { display: grid; gap: 12px; padding: 17px; margin-bottom: 24px }
+.home-form label { display: grid; gap: 5px; font: 600 13px var(--heading); color: var(--muted) }
+.home-form input, .home-form textarea { padding: 8px 10px; border: 2px solid var(--line); background: var(--inset); color: var(--paper);
+  font: 15px "Inter", sans-serif }
+.home-form .form-error { margin: 0 }
+.join-row { display: flex; align-items: end; gap: 10px; flex-wrap: wrap }
+.join-row label { flex: 1 1 220px }
+.join-row input { font: 16px var(--mono); letter-spacing: .12em }
+
+.home-empty { color: #4e5b60 }
+.subject-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; padding: 0; list-style: none }
+.subject-card { display: grid; align-content: start; gap: 8px; padding: 17px }
+.subject-card h2 { font: 650 19px var(--heading); overflow-wrap: anywhere }
+.subject-card p { font-size: 14px; margin: 0 }
+.subject-meta { font: 11px var(--mono) !important; letter-spacing: .05em; color: var(--mint) !important }
+.join-code { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line) }
+.join-code span { font: 11px var(--mono); color: var(--muted) }
+.join-code code { padding: 3px 8px; background: var(--inset); color: var(--signal); font-size: 16px; letter-spacing: .12em }
+.join-code .button { min-height: 31px; padding: 3px 9px; font-size: 12px; margin-left: auto }
+.subject-progress { display: grid; gap: 5px; margin-top: 6px }
+.subject-progress progress { width: 100%; height: 10px; accent-color: var(--signal) }
+.subject-progress span { font: 11px var(--mono); color: var(--muted) }
+
+.language-select { padding: 4px 6px; border: 1px solid #aeb5a8; background: #f7f5ec; color: #172832; font: 600 13px var(--heading) }
+.logout-link { display: flex; align-items: center; gap: 5px; font: 650 14px var(--heading); color: #385a57 }
+.logout-link:hover { color: #172832; text-decoration: underline }
