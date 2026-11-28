@@ -76,11 +76,13 @@ test('exploración, PRIMM, retos de código, puente y tres islas', async ({ page
   await page.keyboard.down('d')
   await page.keyboard.up('d')
   await expect(page.getByText('PUESTO 1-2', { exact: true })).toBeVisible()
-  await expect(page.locator('.navigation-note')).toBeEmpty()
+  await expect(page.getByRole('status')).toBeEmpty()
   await expect(enter(page)).toHaveAttribute('href', '/play/mundo-1/1-2')
   await page.keyboard.press('s')
   await expect(page.getByText('PUESTO 1-3', { exact: true })).toBeVisible()
-  await expect(page.getByText('Completa la teoría y el taller para abrir el faro.')).toBeVisible()
+  await expect(page.getByRole('status')).toBeEmpty()
+  await map(page).press('Enter')
+  await expect(page.getByRole('status')).toHaveText('Completa la teoría y el taller para abrir el faro.')
   await page.keyboard.press('s')
   await expect(page.getByRole('status')).toContainText('Paso a 2-3 cerrado')
   await page.goto('/play/mundo-1/2-1')
@@ -156,7 +158,8 @@ test('el mapa y la sala caben en móvil y se pueden usar sin teclado', async ({ 
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/play/mundo-1')
   await expect(page.getByRole('heading', { name: 'Islas de la memoria' })).toBeVisible()
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
+    document.documentElement.scrollHeight <= innerHeight)).toBe(true)
   await button(page, 'Editar personaje').click()
   await button(page, 'Equipo').click()
   await radio(page, 'Vigía').check()
@@ -182,6 +185,57 @@ test('el mapa y la sala caben en móvil y se pueden usar sin teclado', async ({ 
   await buildBridge(page, demoWorld.islands[0].rooms[0].values, false)
   await button(page, 'Comprobar').click()
   await expect(page.locator('.block-list li')).toHaveCount(4)
+})
+
+test('el océano llena la ventana y Cayo Violeta queda por encima del HUD', async ({ page }) => {
+  await page.addInitScript(({ id, rooms }) => {
+    localStorage.setItem(`archipielago:v1:progress:${id}`, JSON.stringify(rooms))
+  }, { id: demoWorld.id, rooms: demoWorld.islands.slice(0, 2).flatMap(({ rooms }) => rooms.map(({ id }) => id)) })
+  await page.goto(`/play/${demoWorld.id}?puesto=3-1`)
+  const pad = page.getByRole('group', { name: 'Moverse por el mapa' })
+  for (const [width, height, scale] of [[1920, 1080, 3], [1920, 1000, 2], [1280, 720, 2], [390, 844, 2], [320, 568, 2], [390, 450, 1]]) {
+    await page.setViewportSize({ width, height })
+    await expect(page.getByText('PUESTO 3-1', { exact: true })).toBeVisible()
+    if (width > 760) await expect(pad).toBeHidden()
+    else await expect(pad).toBeVisible()
+    await expect.poll(() => page.evaluate(() => {
+      const canvas = document.querySelector<HTMLCanvasElement>('.cartridge-raster canvas')!
+      const rect = canvas.getBoundingClientRect()
+      const card = document.querySelector('.station-card')!.getBoundingClientRect()
+      const violet = document.querySelector('.island-3')!.getBoundingClientRect()
+      const stations = [...document.querySelectorAll('[data-station^="3-"]')].every((node) => {
+        const { x, y, width, height } = node.getBoundingClientRect()
+        return document.elementFromPoint(x + width / 2, y + height / 2)?.closest('[data-station]') === node
+      })
+      const ctx = canvas.getContext('2d')!
+      const painted = ctx.getImageData(0, 0, 1, 1).data[3] === 255 &&
+        ctx.getImageData(canvas.width - 1, canvas.height - 1, 1, 1).data[3] === 255
+      return {
+        scale: rect.width / canvas.width,
+        full: rect.width >= innerWidth && rect.height >= innerHeight && painted,
+        violetClear: violet.bottom < card.top && stations,
+        noScroll: document.documentElement.scrollWidth === innerWidth && document.documentElement.scrollHeight === innerHeight,
+      }
+    })).toEqual({ scale, full: true, violetClear: true, noScroll: true })
+  }
+  await page.setViewportSize({ width: 1024, height: 320 })
+  await page.goto('/')
+  await expect(pad).toBeVisible()
+  await button(page, 'Derecha: ir a 1-2').click()
+  await expect(page.getByText('PUESTO 1-2', { exact: true })).toBeVisible()
+})
+
+test('el mapa conserva la siguiente pulsación y enfoca el puesto al llegar', async ({ page }) => {
+  await page.goto('/')
+  await page.locator('[data-station="1-1"]').press('ArrowRight')
+  await page.keyboard.press('ArrowDown')
+  await expect(page.locator('[data-station="1-3"]')).toBeFocused()
+  await expect(page.locator('[aria-live="polite"][aria-atomic]')).toContainText('Puesto 1-3')
+
+  await page.goto('/')
+  await map(page).press('ArrowRight')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/\/play\/mundo-1\/1-2$/)
 })
 
 test('vestuario, nombre de usuario, vista animada y persistencia', async ({ page }) => {

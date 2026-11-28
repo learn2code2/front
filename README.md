@@ -15,8 +15,9 @@ npm ci
 npm run dev
 ```
 
-Abre [localhost:5173](http://localhost:5173/). En el mapa, cada pulsación de
-WASD, las flechas o la cruceta mueve al personaje a un puesto vecino. Pulsa
+Abre [localhost:5173](http://localhost:5173/) para ver la carta de navegación
+a pantalla completa. WASD y las flechas mueven al personaje un puesto por
+pulsación. En móvil puedes tocar los puestos visibles o usar la cruceta. Pulsa
 Intro o **Entrar a la sala** para abrir el puesto seleccionado. Puedes hacer la
 teoría y el taller en cualquier orden; completar ambos abre el faro y superar
 su prueba abre el puente a la siguiente isla.

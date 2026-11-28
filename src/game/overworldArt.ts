@@ -4,36 +4,49 @@ import type { Avatar } from './avatar.ts'
 
 type Point = [number, number]
 type Colorway = readonly [sand: string, cliff: string, grass: string, shade: string, light: string]
-export const mapWidth = 480
-export const mapHeight = 258
+export const mapWidth = 600
+export const mapHeight = 360
 
 const amber: Colorway = ['#efd499', '#b87559', '#acbd68', '#829f63', '#d9d887']
 const moss: Colorway = ['#e3c996', '#a77e68', '#74aa85', '#538b75', '#a3c599']
 const violet: Colorway = ['#ead1a8', '#946771', '#a6a2c6', '#7d85ac', '#cec4e0']
 
-const islands: { x: number; y: number; shore: Point[]; color: Colorway; rooms: Point[]; grove: Point[] }[] = [
-  { x: 161, y: 20, color: amber,
+const islands: { x: number; y: number; shore: Point[]; color: Colorway; rooms: Point[]; pedestals: Point[]; grove: Point[] }[] = [
+  { x: 220, y: 58, color: amber,
     shore: [[0, 41], [13, 41], [13, 23], [32, 23], [32, 13], [62, 13], [62, 2], [108, 2], [108, 10], [134, 10], [134, 22], [153, 22], [153, 63], [142, 63], [142, 79], [113, 79], [113, 88], [67, 88], [67, 81], [25, 81], [25, 72], [0, 72]],
-    rooms: [[55, 40], [115, 33], [68, 75]], grove: [[28, 53], [45, 26], [139, 45], [108, 72]] },
-  { x: 29, y: 137, color: moss,
+    rooms: [[55, 40], [115, 33], [68, 69]], pedestals: [[43, 55], [115, 46], [78, 81]],
+    grove: [[28, 53], [45, 26], [139, 45], [115, 69]] },
+  { x: 65, y: 195, color: moss,
     shore: [[0, 36], [18, 36], [18, 22], [29, 22], [29, 11], [67, 11], [67, 0], [115, 0], [115, 11], [145, 11], [145, 39], [156, 39], [156, 64], [137, 64], [137, 83], [103, 83], [103, 94], [46, 94], [46, 81], [16, 81], [16, 65], [0, 65]],
-    rooms: [[37, 43], [76, 69], [117, 36]], grove: [[25, 66], [58, 32], [98, 17], [127, 66], [59, 86]] },
-  { x: 298, y: 132, color: violet,
+    rooms: [[37, 43], [76, 69], [117, 36]], pedestals: [[38, 56], [80, 82], [119, 53]],
+    grove: [[25, 66], [58, 32], [98, 17], [127, 66], [59, 86]] },
+  { x: 370, y: 190, color: violet,
     shore: [[0, 33], [15, 33], [15, 18], [33, 18], [33, 10], [63, 10], [63, 0], [112, 0], [112, 13], [135, 13], [135, 23], [153, 23], [153, 63], [140, 63], [140, 78], [112, 78], [112, 91], [64, 91], [64, 84], [38, 84], [38, 70], [11, 70], [11, 57], [0, 57]],
-    rooms: [[40, 43], [79, 65], [116, 29]], grove: [[25, 57], [56, 27], [85, 17], [125, 58], [103, 74]] },
+    rooms: [[40, 43], [79, 65], [116, 29]], pedestals: [[43, 57], [80, 78], [116, 43]],
+    grove: [[22, 65], [56, 27], [85, 17], [125, 58], [106, 76]] },
 ]
 
-export const nodes = Object.fromEntries(islands.flatMap(({ x, y, rooms }, i) =>
-  rooms.map(([a, b], j) => [`${i + 1}-${j + 1}`, { x: x + a, y: y + b }])))
+export const nodes = Object.fromEntries(islands.flatMap(({ x, y, pedestals }, i) =>
+  pedestals.map(([a, b], j) => [`${i + 1}-${j + 1}`, { x: x + a, y: y + b }])))
+export const islandLabels = islands.map(({ x, y, shore }) => ({
+  x: x + Math.round(Math.max(...shore.map(([a]) => a)) / 2),
+  y: y + Math.max(...shore.map(([, b]) => b)) + 16,
+}))
+export const islandBounds = islands.map(({ x, y, shore }, i) => ({
+  left: x - 2,
+  right: x + Math.max(...shore.map(([a]) => a)) + 2,
+  top: y - 16,
+  bottom: islandLabels[i].y + 14,
+}))
 const bridges: { between: [string, string]; ends: [Point, Point]; style: 'lights' | 'walkway' | 'cable' }[] = [
-  { between: ['1', '2'], ends: [[196, 94], [149, 155]], style: 'lights' },
-  { between: ['1', '3'], ends: [[283, 93], [331, 155]], style: 'walkway' },
-  { between: ['2', '3'], ends: [[171, 195], [311, 187]], style: 'cable' },
+  { between: ['1', '2'], ends: [[255, 132], [185, 213]], style: 'lights' },
+  { between: ['1', '3'], ends: [[342, 131], [403, 213]], style: 'walkway' },
+  { between: ['2', '3'], ends: [[207, 253], [383, 245]], style: 'cable' },
 ]
 
 export function stationPosition(id: string) {
   const { x, y } = nodes[id]
-  return { x: x - 15, y: y + 9 }
+  return { x: x - 18, y: y + 3 }
 }
 
 export function routePoints(from: string, to: string) {
@@ -630,26 +643,42 @@ function drawBridge(ctx: CanvasRenderingContext2D, { ends: [a, b], style }: type
   }
 }
 
-export function drawOverworld(ctx: CanvasRenderingContext2D, avatar: Avatar, position: { x: number; y: number; direction: number; frame: number }) {
-  rect(ctx, '#174855', 0, 0, mapWidth, mapHeight)
-  for (let band = 0; band < 10; band++) {
-    rect(ctx, band % 2 ? '#215762' : '#205360', 0, band * 27, mapWidth, 27)
-    for (let i = 0; i < 12; i++) {
-      const x = (i * 47 + band * 63) % mapWidth
-      const y = band * 27 + (i * 11) % 23
-      rect(ctx, '#3c7780', x, y, 6 + i % 3 * 4, 1)
-      rect(ctx, '#3c7780', x + 4, y + 2, 5, 1)
+function drawSea(ctx: CanvasRenderingContext2D, left: number, top: number, width: number, height: number) {
+  rect(ctx, '#1d4b58', left, top, width, height)
+  for (let band = Math.floor(top / 27); band * 27 < top + height; band++) {
+    const y = band * 27
+    if (band % 2) rect(ctx, '#205461', left, y, width, 27)
+    const phase = ((band * 19) % 48 + 48) % 48
+    for (let x = Math.floor((left - phase) / 48) * 48 + phase; x < left + width; x += 48) {
+      const crest = y + ((x + band * 11) % 21 + 21) % 21
+      rect(ctx, '#326871', x, crest, 10, 1)
+      rect(ctx, '#326871', x + 4, crest + 2, 5, 1)
     }
   }
+}
+
+export function drawOverworld(
+  ctx: CanvasRenderingContext2D,
+  avatar: Avatar,
+  position: { x: number; y: number; direction: number; frame: number },
+  { width, height, originX, originY }: { width: number; height: number; originX: number; originY: number },
+) {
+  ctx.save()
+  ctx.translate(originX, originY)
+  drawSea(ctx, -originX, -originY, width, height)
   for (const bridge of bridges) drawBridge(ctx, bridge)
-  islands.forEach(({ x, y, shore, color, rooms, grove }, index) => {
+  islands.forEach(({ x, y, shore, color, rooms, pedestals, grove }, index) => {
     const [sand, cliff, grass, shade, light] = color
     for (const [shift, fill] of [[12, '#204d5e'], [9, '#397880'], [5, cliff], [0, sand]] as const) {
       pixelShape(ctx, fill, shore.map(([a, b]) => [a + x, b + y + shift]))
     }
     pixelShape(ctx, grass, shore.map(([a, b]) => [x + 7 + Math.round(a * .90), y + 6 + Math.round(b * .85)]))
-    for (const [[a, b], [c, d]] of [[rooms[0], rooms[1]], [rooms[1], rooms[2]], [rooms[2], rooms[0]]]) {
+    for (const [[a, b], [c, d]] of [[pedestals[0], pedestals[1]], [pedestals[1], pedestals[2]], [pedestals[2], pedestals[0]]]) {
       segment([x + a, y + b], [x + c, y + d], 5, (u, v) => rect(ctx, '#ead395', u, v, 3, 2))
+    }
+    for (const [a, b] of pedestals) {
+      rect(ctx, shade, x + a - 11, y + b - 4, 22, 9)
+      rect(ctx, sand, x + a - 10, y + b - 6, 20, 9)
     }
     for (const [a, b] of grove) {
       rect(ctx, light, x + a + 8, y + b + 4, 2, 2)
@@ -662,9 +691,10 @@ export function drawOverworld(ctx: CanvasRenderingContext2D, avatar: Avatar, pos
       else site(ctx, x + a, y + b - 6, kind, color)
     })
   })
-  rect(ctx, '#dcb786', 242, 224, 22, 4)
-  rect(ctx, '#937051', 246, 228, 15, 3)
-  pixelShape(ctx, '#f2e0b4', [[245, 221], [251, 208], [253, 208], [253, 221]])
-  pixelShape(ctx, '#d2ab83', [[255, 212], [263, 221], [255, 221]])
+  rect(ctx, '#dcb786', 286, 294, 22, 4)
+  rect(ctx, '#937051', 290, 298, 15, 3)
+  pixelShape(ctx, '#f2e0b4', [[289, 291], [295, 278], [297, 278], [297, 291]])
+  pixelShape(ctx, '#d2ab83', [[299, 282], [307, 291], [299, 291]])
   drawAvatar(ctx, avatar, position.x, position.y, position.direction, position.frame)
+  ctx.restore()
 }
