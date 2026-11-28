@@ -1,0 +1,14 @@
+{
+  "id": "TASKBOARD_V2",
+  "name": "Task Board",
+  "category": "decor",
+  "type": "asset",
+  "file": "TASKBOARD_V2.png",
+  "width": 64,
+  "height": 32,
+  "footprintW": 4,
+  "footprintH": 2,
+  "canPlaceOnWalls": true,
+  "canPlaceOnSurfaces": false,
+  "backgroundTiles": 1
+}

@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include "raylib.h"
 #include "jugador.h"
+#include "pixel.h"
 #include "render.h"
 #include "mapa.h"
 #include "hud.h"
@@ -283,6 +284,28 @@ void jugador_dibujar(const Jugador *j)
 {
     Vector2 p = casilla_a_mundo(j->px, j->py);
     int id = j->id < 0 ? -j->id : j->id;
+    if (pixel_ok()) {
+        /* Pixel-art 16x32 escalado x2.5 (40x80): pies en p, cabeza 2 casillas arriba.
+           Hoja 112x96: filas down/up/right x 7 frames. Frente dir 0=E,1=S,2=O,3=N. */
+        Texture2D hoja = pixel_char(id);
+        int fila = (j->dir == 3) ? 1 : (j->dir == 0 || j->dir == 2) ? 2 : 0;
+        int flip = (j->dir == 2);
+        /* walk = [0,1,2,1]; quieto = frame 1 (postura neutra). */
+        int f = 1;
+        if (j->fase != 0) {
+            float c = fmodf(j->fase / (2 * PI), 1.0f);
+            if (c < 0) c += 1.0f;
+            static const int seq[4] = { 0, 1, 2, 1 };
+            f = seq[(int)(c * 4.0f) & 3];
+        }
+        float fx = 16.0f * f, fy = 32.0f * fila;
+        Rectangle src = { fx, fy, flip ? -16.0f : 16.0f, 32.0f };
+        if (flip) src.x += 16.0f;
+        DrawCircleV((Vector2){ p.x + 2.0f, p.y + 3.0f }, 14.5f, Fade(BLACK, 0.28f));
+        DrawTexturePro(hoja, src, (Rectangle){ p.x - 20, p.y - 64, 40, 80 },
+                       (Vector2){ 0, 0 }, 0.0f, WHITE);
+        return;
+    }
     Color camiseta = CAMISETAS[id % 8];
     Color camisetaOsc = oscurecer(camiseta, 0.78f);
     Color pelo = PELOS[(id / 2) % 4];

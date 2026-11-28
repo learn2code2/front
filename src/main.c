@@ -7,6 +7,7 @@
 #include "rlgl.h"
 #include "comun.h"
 #include "mapa.h"
+#include "pixel.h"
 #include "render.h"
 #include "jugador.h"
 #include "hud.h"
@@ -48,6 +49,7 @@ static void frame(void)
         int ok = ExportImage(img, rutaCaptura);
         UnloadImage(img);
         EndDrawing();
+        pixel_unload();
         CloseWindow();
         exit(ok ? 0 : 1);
     }
@@ -79,6 +81,7 @@ int main(int argc, char **argv)
     SetTargetFPS(60);
 
     mapa_init();
+    pixel_init();
     render_init();
     net_conectar("Tú");
     jugador_init();
@@ -101,6 +104,7 @@ int main(int argc, char **argv)
     emscripten_set_main_loop(frame, 0, 1);
 #else
     while (!WindowShouldClose()) frame();
+    pixel_unload();
     CloseWindow();
 #endif
     return 0;

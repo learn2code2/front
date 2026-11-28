@@ -269,15 +269,24 @@ static void dibujar_jugadores(void)
         m.y -= 28.0f;
         Vector2 p = GetWorldToScreen2D(m, cam);
 
-        const int tam = 20;
-        int w = MeasureText(j->nombre, tam);
-        Rectangle r = { p.x - w / 2.0f - 6, p.y - tam / 2.0f - 3, w + 12, tam + 6 };
-        DrawRectangleRounded(r, 0.5f, 6, Fade(BLACK, 0.55f));
-        texto_centrado(j->nombre, (int)p.x, (int)(p.y - tam / 2.0f),
-                       tam, i == miId ? (Color){ 255, 230, 120, 255 } : RAYWHITE);
+        float anclaY;
+        if (i == miId) {
+            /* Yo: sin nombre ni flecha; círculo sombreado suave bajo los pies. */
+            Vector2 pies = GetWorldToScreen2D(casilla_a_mundo(j->px, j->py), cam);
+            DrawEllipse((int)pies.x, (int)pies.y + 2, 22.0f, 11.0f, Fade(BLACK, 0.22f));
+            DrawEllipse((int)pies.x, (int)pies.y + 2, 15.0f, 7.5f, Fade(BLACK, 0.30f));
+            anclaY = p.y - 42;
+        } else {
+            const int tam = 20;
+            int w = MeasureText(j->nombre, tam);
+            Rectangle r = { p.x - w / 2.0f - 6, p.y - tam / 2.0f - 3, w + 12, tam + 6 };
+            DrawRectangleRounded(r, 0.5f, 6, Fade(BLACK, 0.55f));
+            texto_centrado(j->nombre, (int)p.x, (int)(p.y - tam / 2.0f), tam, RAYWHITE);
+            anclaY = r.y - 2;
+        }
 
         if (j->bocadillo[0] && j->bocadilloHasta > ahora)
-            dibujar_bocadillo(j->bocadillo, (Vector2){ p.x, r.y - 2 });
+            dibujar_bocadillo(j->bocadillo, (Vector2){ p.x, anclaY });
     }
 }
 

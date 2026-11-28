@@ -12,36 +12,37 @@
 #include "comun.h"
 #include "mapa.h"
 #include "jugador.h"
+#include "pixel.h"
 
 #define S ((float)TILE_SIZE)
 
-/* Paleta del campus EPS (coherente con la versión 2.5D) */
-static const Color COL_PASILLO    = { 151, 145, 134, 255 };
-static const Color COL_PASILLO2   = { 147, 141, 130, 255 };
-static const Color COL_MADERA     = { 178, 132,  86, 255 };
-static const Color COL_BALDOSA1   = { 156, 155, 149, 255 };
-static const Color COL_BALDOSA2   = { 152, 151, 145, 255 };
-static const Color COL_SALA_ESTE1 = { 174, 182, 188, 255 };
-static const Color COL_SALA_ESTE2 = { 169, 177, 183, 255 };
-static const Color COL_SALA       = { 116, 136, 158, 255 };
-static const Color COL_DESPACHO   = { 196, 176, 140, 255 };
-static const Color COL_ASEOS      = { 168, 202, 222, 255 };
-static const Color COL_UMBRAL     = { 122, 112, 102, 255 };
-static const Color COL_PARED      = { 216, 210, 196, 255 };
-static const Color COL_REMATE     = { 172, 164, 150, 255 };
-static const Color COL_BORDE_PAR  = {  62,  58,  54, 255 };
+/* Paleta clara del campus EPS: luminosa, bordes suaves, nada soviético. */
+static const Color COL_PASILLO    = { 235, 233, 227, 255 };
+static const Color COL_PASILLO2   = { 229, 227, 221, 255 };
+static const Color COL_MADERA     = { 227, 200, 158, 255 };
+static const Color COL_BALDOSA1   = { 233, 235, 239, 255 };
+static const Color COL_BALDOSA2   = { 227, 230, 235, 255 };
+static const Color COL_SALA_ESTE1 = { 212, 221, 231, 255 };
+static const Color COL_SALA_ESTE2 = { 206, 216, 227, 255 };
+static const Color COL_SALA       = { 170, 190, 212, 255 };
+static const Color COL_DESPACHO   = { 233, 217, 189, 255 };
+static const Color COL_ASEOS      = { 206, 229, 239, 255 };
+static const Color COL_UMBRAL     = { 203, 196, 185, 255 };
+static const Color COL_PARED      = { 249, 247, 243, 255 };
+static const Color COL_REMATE     = { 224, 220, 212, 255 };
+static const Color COL_BORDE_PAR  = { 162, 160, 154, 255 };
 static const Color COL_CRISTAL    = { 148, 208, 236, 255 };
 static const Color COL_COBRE      = { 166,  99,  68, 255 };
-static const Color COL_PERFIL     = {  70,  82,  88, 255 };
-static const Color COL_COLUMNA    = { 204, 204, 208, 255 };
-static const Color COL_MARCO      = { 120,  82,  52, 255 };
-static const Color COL_METAL      = { 166, 172, 180, 255 };
-static const Color COL_PELDANO    = { 166, 177, 178, 255 };
-static const Color COL_VERDE_PIZ  = {  34,  74,  52, 255 };
+static const Color COL_PERFIL     = { 122, 132, 140, 255 };
+static const Color COL_COLUMNA    = { 233, 233, 237, 255 };
+static const Color COL_MARCO      = { 172, 134,  94, 255 };
+static const Color COL_METAL      = { 192, 197, 204, 255 };
+static const Color COL_PELDANO    = { 203, 208, 211, 255 };
+static const Color COL_VERDE_PIZ  = {  44,  95,  66, 255 };
 static const Color COL_ALUMINIO   = { 196, 198, 202, 255 };
-static const Color COL_MESA       = { 126,  88,  58, 255 };
-static const Color COL_TABLERO    = { 214, 192, 152, 255 };
-static const Color COL_SILLA      = {  58, 108, 168, 255 };
+static const Color COL_MESA       = { 152, 114,  80, 255 };
+static const Color COL_TABLERO    = { 234, 216, 180, 255 };
+static const Color COL_SILLA      = {  86, 150, 208, 255 };
 static const Color COL_PATA       = {  76,  80,  86, 255 };
 static const Color COL_ROJO       = { 204,  34,  38, 255 };
 static const Color COL_SENAL      = {   0, 138,  72, 255 };
@@ -211,30 +212,50 @@ static void dibujar_suelo(int x, int y)
         return;
     }
 
-    rect(x0, y0, x1, y1, color_suelo(t, x, y));
+    Color base = color_suelo(t, x, y);
+    rect(x0, y0, x1, y1, base);
+    if (pixel_ok()) {
+        /* Pixel-art propio y sutil: el color de zona manda y el grano aclara. */
+        int n = pixel_floor_count();
+        int variant = 0;
+        switch (t) {
+        case T_AULA: variant = 1 % n; break;
+        case T_DESPACHO: variant = 2 % n; break;
+        case T_SALA: variant = 3 % n; break;
+        case T_SALA_GRANDE: variant = 4 % n; break;
+        case T_SALA_ESTE: variant = 5 % n; break;
+        case T_ASEOS: variant = 6 % n; break;
+        default: variant = 0; break;
+        }
+        Texture2D f = pixel_floor(variant);
+        DrawTexturePro(f, (Rectangle){ 0, 0, 16, 16 }, R(x0, y0, x1, y1),
+                       (Vector2){ 0, 0 }, 0.0f, Fade(WHITE, 0.30f));
+    }
 
-    /* Texturas de suelo características del campus */
-    Color veta = Fade(BLACK, 0.13f);
-    if (t == T_AULA) {
-        for (int k = 1; k < 4; k++)
-            linea(x0, y0 + k * 0.25f, x1, y0 + k * 0.25f, 1.0f, veta);
-        float j = (y & 1) ? 0.30f : 0.70f;
-        linea(x0 + j, y0, x0 + j, y0 + 0.25f, 1.0f, veta);
-        linea(x0 + 1.0f - j, y0 + 0.50f, x0 + 1.0f - j, y0 + 0.75f, 1.0f, veta);
-    } else if (t == T_DESPACHO) {
-        for (int k = 1; k < 3; k++)
-            linea(x0 + k / 3.0f, y0, x0 + k / 3.0f, y1, 1.0f, veta);
-    } else if (t == T_SALA) {
-        Color junta = Fade(WHITE, 0.08f);
-        linea(x0 + 0.5f, y0, x0 + 0.5f, y1, 1.0f, junta);
-        linea(x0, y0 + 0.5f, x1, y0 + 0.5f, 1.0f, junta);
-    } else if (t == T_ASEOS) {
-        Color junta = Fade(WHITE, 0.52f);
-        linea(x0 + 0.5f, y0, x0 + 0.5f, y1, 1.0f, junta);
-        linea(x0, y0 + 0.5f, x1, y0 + 0.5f, 1.0f, junta);
-    } else if (es_umbral(t)) {
-        rect(x0 + 0.10f, y0 + 0.10f, x1 - 0.10f, y1 - 0.10f, Fade(BLACK, 0.12f));
-        rect_borde(x0 + 0.10f, y0 + 0.10f, x1 - 0.10f, y1 - 0.10f, 1.0f, Fade(WHITE, 0.16f));
+    /* Grano procedural solo sin texturas (el PNG ya trae grano). */
+    if (!pixel_ok()) {
+        Color veta = Fade(BLACK, 0.13f);
+        if (t == T_AULA) {
+            for (int k = 1; k < 4; k++)
+                linea(x0, y0 + k * 0.25f, x1, y0 + k * 0.25f, 1.0f, veta);
+            float j = (y & 1) ? 0.30f : 0.70f;
+            linea(x0 + j, y0, x0 + j, y0 + 0.25f, 1.0f, veta);
+            linea(x0 + 1.0f - j, y0 + 0.50f, x0 + 1.0f - j, y0 + 0.75f, 1.0f, veta);
+        } else if (t == T_DESPACHO) {
+            for (int k = 1; k < 3; k++)
+                linea(x0 + k / 3.0f, y0, x0 + k / 3.0f, y1, 1.0f, veta);
+        } else if (t == T_SALA) {
+            Color junta = Fade(WHITE, 0.08f);
+            linea(x0 + 0.5f, y0, x0 + 0.5f, y1, 1.0f, junta);
+            linea(x0, y0 + 0.5f, x1, y0 + 0.5f, 1.0f, junta);
+        } else if (t == T_ASEOS) {
+            Color junta = Fade(WHITE, 0.52f);
+            linea(x0 + 0.5f, y0, x0 + 0.5f, y1, 1.0f, junta);
+            linea(x0, y0 + 0.5f, x1, y0 + 0.5f, 1.0f, junta);
+        } else if (es_umbral(t)) {
+            rect(x0 + 0.10f, y0 + 0.10f, x1 - 0.10f, y1 - 0.10f, Fade(BLACK, 0.12f));
+            rect_borde(x0 + 0.10f, y0 + 0.10f, x1 - 0.10f, y1 - 0.10f, 1.0f, Fade(WHITE, 0.16f));
+        }
     }
 
     /* Felpudo de entrada en el vestíbulo */
@@ -255,18 +276,20 @@ static void dibujar_suelo(int x, int y)
         rect(x0 + 0.08f, y0 + 0.22f, x1 - 0.08f, y1, Fade((Color){ 214, 238, 250, 255 }, 0.20f));
     }
 
-    /* Oclusión ambiental al pie de muros macizos */
-    Color sombra = Fade(BLACK, 0.17f);
+    /* Oclusión ambiental al pie de muros macizos (suave: estética limpia) */
+    Color sombra = Fade(BLACK, 0.12f);
     if (es_muro(mapa_tile(x, y - 1))) rect(x0, y0, x1, y0 + 0.16f, sombra);
     if (es_muro(mapa_tile(x - 1, y))) rect(x0, y0, x0 + 0.16f, y1, sombra);
-    Color sombraSuave = Fade(BLACK, 0.09f);
+    Color sombraSuave = Fade(BLACK, 0.06f);
     if (es_muro(mapa_tile(x, y + 1))) rect(x0, y1 - 0.10f, x1, y1, sombraSuave);
     if (es_muro(mapa_tile(x + 1, y))) rect(x1 - 0.10f, y0, x1, y1, sombraSuave);
 
-    /* Junta fina entre baldosas */
-    Color borde = Fade(BLACK, 0.08f);
-    linea(x0, y0, x1, y0, 1.0f, borde);
-    linea(x0, y0, x0, y1, 1.0f, borde);
+    /* Junta fina entre baldosas (solo sin texturas; el PNG ya trae rejilla) */
+    if (!pixel_ok()) {
+        Color borde = Fade(BLACK, 0.08f);
+        linea(x0, y0, x1, y0, 1.0f, borde);
+        linea(x0, y0, x0, y1, 1.0f, borde);
+    }
 }
 
 static void dibujar_debug(int x, int y)
