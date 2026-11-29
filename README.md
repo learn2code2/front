@@ -36,8 +36,8 @@ progreso en el navegador. El menú del profe y el editor necesitan el back.
 
 | Ruta | Qué hay |
 | --- | --- |
-| `/` | Según la sesión: login; el profe va a `/profe`; el alumno ve sus archipiélagos (`GET /subjects`) y puede unirse con un código. |
-| `/join`, `/join/:código` | Lo mismo que `/`, entrando directamente con el código. |
+| `/` | El único home, según la sesión: login; el profe va a `/profe`; el alumno ve sus archipiélagos (`GET /subjects`) y, en la misma pantalla, puede unirse con un código. |
+| `/join`, `/join/:código` | Compatibilidad con los enlaces ya repartidos: `/join` lleva a `/`; `/join/:código` es el home entrando directamente con ese código. |
 | `/profe` | Menú del profe: sus asignaturas y crear una nueva. |
 | `/profe/:subjectId` | Una asignatura: título, descripción, código de clase (copiar), borrar; sus temas (crear, renombrar, subir/bajar, borrar) y, en cada tema, sus niveles (crear vacío o desde una plantilla, renombrar, subir/bajar, mover a otro tema, prerrequisitos, **Editar contenido**, borrar). **Ver archipiélago** abre el mapa sin bloqueos. |
 | `/w/:subjectId` | El archipiélago (`GET /subjects/:id`): un tema = una isla, un artifact = un puesto. |

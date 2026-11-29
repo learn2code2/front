@@ -3,7 +3,7 @@ import { Login, User as UserIcon } from 'pixelarticons/react'
 import { ApiError } from '../services/worldApi.ts'
 import { auth0Login, chooseRole, DEMO_STUDENTS, DEMO_TEACHER, demoLogin } from '../services/session.ts'
 import type { Role, User } from '../types/db.ts'
-import '../pages/joinPage.css'
+import '../pages/homePage.css'
 
 // Sin sesión: login demo (el profe y los alumnos del seed) o con Auth0. Sin rol: se elige una vez.
 // Lo usan la portada y el menú del profe; quien lo monta decide adónde ir según el rol.

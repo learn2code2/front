@@ -1,7 +1,7 @@
 import { StrictMode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowLeft, BookOpen, Home, Key } from 'pixelarticons/react'
+import { ArrowLeft, BookOpen, Home } from 'pixelarticons/react'
 import '@fontsource/silkscreen/latin-400.css'
 import '@fontsource/inter/latin-400.css'
 import '@fontsource/inter/latin-600.css'
@@ -17,7 +17,7 @@ import { ArtifactRoom } from './pages/ArtifactRoom.tsx'
 import { TeacherChat } from './components/TeacherChat.tsx'
 import type { RoomArtifact } from './pages/ArtifactRoom.tsx'
 import { EditorPage } from './pages/EditorPage.tsx'
-import { JoinPage } from './pages/JoinPage.tsx'
+import { HomePage } from './pages/HomePage.tsx'
 import { DynamicMap } from './pages/DynamicMap.tsx'
 import { TeacherHome, TeacherSubject } from './pages/TeacherPage.tsx'
 import { storeAvatar, storedAvatar } from './services/avatarStore.ts'
@@ -129,7 +129,10 @@ function App() {
   const pathname = route.split('?')[0]
   const home = pathname === '/'
   const editing = /^\/editor\/?$/.test(pathname)
+  // /join y /join/:código se quedan por los enlaces que ya ha repartido el profe: /join es la portada y
+  // /join/:código es la portada entrando con ese código.
   const joining = /^\/join(?:\/([^/?#]{1,64}))?\/?$/.exec(pathname)
+  const joinAlias = Boolean(joining && !joining[1])
   const teaching = /^\/profe(?:\/(sub_[a-z0-9_]{1,64}))?\/?$/.exec(pathname)
   const subject = /^\/w\/(sub_[a-z0-9_]{1,64})(?:\/(art_[a-z0-9_]{1,64}))?\/?$/.exec(pathname)
   // Al volver de Auth0 el back lleva a /role (usuario nuevo) o a /home: se sigue donde se pidió el login.
@@ -156,6 +159,10 @@ function App() {
   useEffect(() => {
     if (returning) navigate(afterLogin(), true)
   }, [returning])
+
+  useEffect(() => {
+    if (joinAlias) navigate('/', true)
+  }, [joinAlias])
 
   useEffect(() => {
     function onHistory() {
@@ -211,13 +218,13 @@ function App() {
   } catch {
     // Un % suelto en la URL: se deja tal cual y saldrá como código inválido.
   }
-  const page = home || joining
+  const page = home || joinCode
     // Desde /join/:joinCode se reemplaza la entrada: volver atrás no debe intentar entrar otra vez.
-    ? <JoinPage key={route} initialCode={joinCode} onJoined={(subjectId) => navigate(`/w/${subjectId}`, Boolean(joinCode))}
+    ? <HomePage key={route} initialCode={joinCode} onJoined={(subjectId) => navigate(`/w/${subjectId}`, Boolean(joinCode))}
       onTeacher={() => navigate('/profe', true)} />
     : teaching ? teaching[1] ? <TeacherSubject key={route} subjectId={teaching[1]} navigate={navigate} /> : <TeacherHome key={route} navigate={navigate} />
     : editing ? <EditorPage search={route.slice(pathname.length)} />
-    : returning ? <main className="page" aria-busy="true" />
+    : returning || joinAlias ? <main className="page" aria-busy="true" />
     : <Message title="Página no encontrada" text="Aquí no hay ningún archipiélago. Vuelve a la portada para entrar en el tuyo." action="Ir a la portada" />
   return <div className="game-shell" data-iris={iris ? iris.opening ? 'opening' : 'closing' : undefined}>
     <div className="game-frame" ref={frame} inert={Boolean(iris)}>
@@ -228,8 +235,7 @@ function App() {
         <a className="brand" href="/" aria-label="Learn2Code, inicio">
           <span className="brand-icon" aria-hidden="true">[2]</span><strong>Learn<span>2</span>Code</strong></a>
         <nav aria-label="Navegación principal">
-          <a href="/" aria-current={home ? 'page' : undefined}><Home aria-hidden="true" /> Inicio</a>
-          <a href="/join" aria-current={joining ? 'page' : undefined}><Key aria-hidden="true" /> Unirse</a>
+          <a href="/" aria-current={home || joining ? 'page' : undefined}><Home aria-hidden="true" /> Inicio</a>
           <a href="/profe" aria-current={teaching || editing ? 'page' : undefined}><BookOpen aria-hidden="true" /> Profe</a>
         </nav>
         {avatarControl}

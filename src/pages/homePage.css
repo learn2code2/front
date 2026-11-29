@@ -1,4 +1,4 @@
-/* Portada (/), entrada por código (/join) y login. Estética de cartucho: bordes de 2px, sombra dura de 4px
+/* Portada (/): login, archipiélagos del alumno y entrada por código. Estética de cartucho: bordes de 2px, sombra dura de 4px
    y la paleta del juego. */
 .join-page { display: grid; justify-items: center; align-content: start; padding-top: clamp(24px, 7vh, 72px) }
 .join-cartridge {
