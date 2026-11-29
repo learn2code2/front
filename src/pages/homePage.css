@@ -1,4 +1,4 @@
-/* Portada (/): pantalla de título sin sesión, archipiélagos del alumno y entrada por código. Estética de cartucho: bordes de 2px, sombra dura de 4px
+/* Portada (/): pantalla de título sin sesión y home del alumno en el mismo marco, más el login del menú del profe. Estética de cartucho: bordes de 2px, sombra dura de 4px
    y la paleta del juego. */
 .join-page { display: grid; justify-items: center; align-content: start; padding-top: clamp(24px, 7vh, 72px) }
 .join-cartridge {
@@ -37,7 +37,6 @@
 .join-submit:hover:not(:disabled) { background: #ecfaa9 }
 .join-submit:active:not(:disabled) { translate: 2px 2px; box-shadow: 2px 2px 0 var(--ink) }
 .join-submit:disabled { opacity: 1; cursor: progress; background: #a9bd6a }
-.join-extra { display: grid; gap: 8px; padding-top: 14px; border-top: 2px dashed #3b6874 }
 .join-dev { font: 10px var(--display); letter-spacing: .05em; color: var(--mint) }
 .join-codes { display: flex; flex-wrap: wrap; gap: 10px }
 .join-chip {
@@ -79,8 +78,8 @@
 .join-subject small { font: 12px/1.35 var(--heading); color: #48605f }
 .join-subject svg { width: 20px; height: 20px; color: var(--sea) }
 
-/* Portada sin sesión: pantalla de título a pantalla completa sobre el archipiélago (TitleBackdrop), con la
-   cabecera flotante y la tarjeta de acceso en el centro. */
+/* Marco de la portada (TitleFrame), sin sesión y con sesión de alumno: pantalla de título a pantalla completa sobre
+   el archipiélago (TitleBackdrop), con la cabecera flotante y la tarjeta de cartucho en el centro. */
 .title-screen {
   --title-petrol: #15323b;
   --title-deep: #0b191e;
@@ -106,6 +105,12 @@ button.title-pill:active { translate: 2px 2px; box-shadow: 2px 2px 0 var(--ink) 
 .title-top .brand-icon { width: 33px; height: 30px; background: var(--ink) }
 .title-top .brand strong { font-size: 19px; font-family: var(--heading) }
 .title-actions { position: relative; display: flex; gap: 12px }
+.title-top .wardrobe-trigger {
+  min-height: 48px; max-width: min(28vw, 220px); padding: 4px 12px 4px 6px;
+  background: var(--desk); color: var(--ink); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink);
+}
+.title-top .wardrobe-trigger:hover { background: #f5f2e3 }
+.title-top .wardrobe-trigger:active { translate: 2px 2px; box-shadow: 2px 2px 0 var(--ink) }
 .title-sound { justify-content: center; width: 48px; padding: 0 }
 .title-sound[aria-pressed=true] { background: var(--signal) }
 .title-sound[aria-pressed=true]:hover { background: #ecfaa9 }
@@ -116,7 +121,7 @@ button.title-pill:active { translate: 2px 2px; box-shadow: 2px 2px 0 var(--ink) 
 
 .title-card { position: relative; width: min(100%, 460px); gap: 0; padding: 0; box-shadow: 6px 6px 0 var(--ink) }
 .title-card .join-label { padding: clamp(14px, 2.6vh, 22px) 22px; border: 0; border-bottom: 2px solid var(--ink) }
-.title-card .join-label h1 { margin-top: 6px }
+.title-card .join-label h1 { margin-top: 6px; font-size: clamp(26px, 2.6vw, 33px) }
 .title-kicker { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px }
 .title-sprite { flex: none; margin-top: -4px; animation: title-idle 3.2s steps(1) infinite }
 .title-sprite canvas { width: 48px }
@@ -128,14 +133,38 @@ button.title-pill:active { translate: 2px 2px; box-shadow: 2px 2px 0 var(--ink) 
 .title-tags { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none }
 .title-tags li { padding: 3px 8px; background: #f5f2e3; border: 2px solid var(--ink); font: 600 11px var(--mono); color: var(--ink) }
 
-.title-access { padding: clamp(14px, 2.6vh, 22px) 22px clamp(16px, 3vh, 24px); background: var(--title-petrol) }
+.title-access { display: grid; gap: 14px; padding: clamp(14px, 2.6vh, 22px) 22px clamp(16px, 3vh, 24px); background: var(--title-petrol) }
 .title-access .join-session { padding: 0 }
 .title-access .join-submit { margin-top: 0; box-shadow: 4px 4px 0 var(--title-deep) }
 .title-access .join-submit:active:not(:disabled) { translate: none; transform: translate(2px, 2px); box-shadow: none }
 .title-access .join-login { min-height: 40px; background: var(--sea); color: var(--desk); border-color: var(--title-deep); box-shadow: 3px 3px 0 var(--title-deep) }
 .title-access .join-login:hover:not(:disabled) { background: #24596a }
 .title-access .join-login:active:not(:disabled) { translate: 2px 2px; box-shadow: 1px 1px 0 var(--title-deep) }
-.title-access .join-error { margin-top: 4px }
-.title-pending { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 14px; color: var(--signal); font: 600 13px/1.4 var(--heading) }
+
+/* Home del alumno dentro del marco: sus asignaturas (con scroll propio si son muchas), el código y su cuenta. */
+.title-access .join-form { padding: 0 }
+.title-access .join-subjects { max-height: max(92px, calc(100vh - 680px)); overflow-y: auto; padding: 0 6px 6px 0; scrollbar-color: #3b6874 transparent }
+.title-access .join-subject { box-shadow: 4px 4px 0 var(--title-deep) }
+.title-access .join-subject:active { box-shadow: 2px 2px 0 var(--title-deep) }
+.title-join .join-divider { margin-top: 0; font: 10px var(--display); color: var(--mint) }
+.title-shortcuts { align-items: center; gap: 8px }
+.title-shortcuts .join-dev { flex-basis: 100% }
+.title-shortcuts .join-chip:not(.join-last) { min-height: 32px; padding: 0 9px; font-size: 12px }
+.title-access .join-chip { min-height: 40px; box-shadow: 3px 3px 0 var(--title-deep) }
+.title-access .join-chip:active:not(:disabled) { translate: 2px 2px; box-shadow: 1px 1px 0 var(--title-deep) }
+.title-access .join-who { margin: 0; padding-top: 12px; border-top: 2px solid #2c5a67 }
+.title-pending { display: flex; align-items: flex-start; gap: 8px; margin: 0; color: var(--signal); font: 600 13px/1.4 var(--heading) }
 .title-pending svg { width: 16px; height: 16px; margin-top: 1px }
 .title-pending strong { font-family: var(--mono) }
+
+/* Ventanas bajas: la tarjeta se compacta para que quepa sin scroll. */
+@media (max-height: 760px) {
+  .title-screen { padding-top: 76px; padding-bottom: 12px }
+  .title-card .join-label p { margin-top: 4px; font-size: 13px; line-height: 1.45 }
+  .title-sprite canvas { width: 36px }
+  .title-access { gap: 10px }
+  .title-access .join-form input { min-height: 46px; font-size: 22px }
+  .title-access .join-submit { min-height: 46px }
+  .title-access .join-subject { min-height: 0; padding-block: 6px }
+  .title-access .join-who { padding-top: 8px }
+}

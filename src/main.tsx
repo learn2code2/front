@@ -145,9 +145,8 @@ function App() {
   const avatarControl = role === undefined || teacher ? null
     : <AvatarEditor avatar={avatar} onChange={(value) => { storeAvatar(value); setAvatar(value) }} />
   const shownAvatar = teacher ? defaultAvatar : avatar
-  // Sin sesión (o sin rol) la portada es la pantalla de título a pantalla completa: sin la cabecera del sitio.
-  // Mientras se comprueba la sesión tampoco se pinta, para que no aparezca y desaparezca.
-  const titleScreen = !USE_MOCKS && (home || Boolean(joining)) && !role
+  // La portada lleva su propia cabecera flotante sobre el archipiélago (con sesión o sin ella): sin la del sitio.
+  const titleScreen = home || Boolean(joining)
   function navigate(href: string, replace = false) {
     if (replace) history.replaceState(null, '', href)
     else history.pushState(null, '', href)
@@ -242,7 +241,7 @@ function App() {
   }
   const page = home || joinCode
     // Desde /join/:joinCode se reemplaza la entrada: volver atrás no debe intentar entrar otra vez.
-    ? <HomePage key={route} initialCode={joinCode} onJoined={(subjectId) => navigate(`/w/${subjectId}`, Boolean(joinCode))}
+    ? <HomePage key={route} initialCode={joinCode} avatar={shownAvatar} avatarControl={avatarControl} onJoined={(subjectId) => navigate(`/w/${subjectId}`, Boolean(joinCode))}
       onTeacher={() => navigate('/profe', true)} onCode={(code) => navigate(`/join/${encodeURIComponent(code)}`, true)} />
     : teaching ? teaching[1] ? <TeacherSubject key={route} subjectId={teaching[1]} navigate={navigate} /> : <TeacherHome key={route} navigate={navigate} />
     : editing ? <EditorPage search={route.slice(pathname.length)} />
@@ -257,7 +256,7 @@ function App() {
         <a className="brand" href="/" aria-label="Learn2Code, inicio">
           <span className="brand-icon" aria-hidden="true">[2]</span><strong>Learn<span>2</span>Code</strong></a>
         <nav aria-label="Navegación principal">
-          <a href="/" aria-current={home || joining ? 'page' : undefined}><Home aria-hidden="true" /> Inicio</a>
+          <a href="/"><Home aria-hidden="true" /> Inicio</a>
           <a href="/profe" aria-current={teaching || editing ? 'page' : undefined}><BookOpen aria-hidden="true" /> Profe</a>
         </nav>
         {avatarControl}
