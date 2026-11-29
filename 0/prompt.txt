@@ -1,0 +1,42 @@
+Eres el agente M. Trabajas SOLO en tu propio git worktree (este checkout, rama `feat/temas-arrastrar`, creada desde `main` del front de Learn2Code: React 19 + Vite 8 + TypeScript). En paralelo hay otros 3 agentes en otros worktrees: J oculta al profe el control del avatar «Explorador» (puede tocar la barra superior de `TeacherPage`), K fusiona «Inicio» y «Unirse» en un solo home (`src/main.tsx`, `JoinPage`, enlaces), y L cambia cadenas de texto por otras más educativas en toda la app. Para no pisaros: **limítate a la lista de temas y niveles de `src/pages/TeacherPage.tsx`** (y su CSS `teacherPage.css`), no cambies otros textos ni la barra superior, y no toques `main.tsx` ni `JoinPage`.
+
+## Tarea
+«En el editor de temas del profesor, poder reordenar arrastrando y no con flechas.» Hoy en `/profe/:subjectId` cada tema tiene botones «Subir/Bajar el tema» (`ArrowUp`/`ArrowDown`) que llaman a `updateTopic(topic.id, { position })`, y cada nivel tiene «Subir/Bajar el nivel» con `updateArtifact(artifact.id, { position })`.
+- Sustituye las flechas por **arrastrar y soltar** con `@dnd-kit` (ya está en `package.json`: `@dnd-kit/core`, `@dnd-kit/sortable`, `@dnd-kit/utilities`), con un asa de arrastre visible en cada fila y el estilo de la app.
+  - Temas: reordenar la lista de temas → `PATCH /topics/:id` con la nueva `position`.
+  - Niveles: reordenar dentro de su tema → `PATCH /artifacts/:id` con `position`; y, si encaja bien, arrastrar un nivel a otro tema → `PATCH /artifacts/:id` con `{ topic_id, position }` (el back lo admite). Si mover entre temas complica demasiado, déjalo para dentro del tema y dilo.
+- Actualización optimista: la lista cambia al soltar; si el back falla, vuelve al orden anterior y muestra el error como ya se hace en esa página. No dejes arrastrar mientras se guarda otra cosa.
+- Accesibilidad: mantén poder reordenar con teclado (el `KeyboardSensor` de dnd-kit con `sortableKeyboardCoordinates`) y anuncios para lector de pantalla en castellano; quita los botones de flecha.
+- Mira cómo usa dnd-kit el código del repo si queda algún ejemplo (git log / otras páginas) e imita el estilo del código (comentarios en castellano, nombres, densidad).
+
+## Entorno (todo en LOCAL)
+- Commit solo en tu rama, **sin push y sin merge**. No toques otros worktrees, ni `/home/amarualvina/ganadores/Front`, ni el back.
+- NixOS: todo con `nix develop /home/amarualvina/ganadores -c <comando>` desde tu checkout. `npm ci` primero.
+- Back para desarrollar (no edites sus archivos ni ejecutes `uv sync`): desde `/home/amarualvina/ganadores/back`, `DATABASE_URL=REDACTED nix develop /home/amarualvina/ganadores -c uv run uvicorn app.main:app --port 8014` (Postgres local de docker ya levantada, migrada y con seed: profe `usr_demoteacher`, asignatura `sub_demo`). NUNCA uses Tiger Data. Otros agentes usan esa misma base local: si reordenas temas de `sub_demo` para probar, déjalos al final en el orden original (o crea tu propia asignatura de prueba con el profe demo y usa esa).
+- Front: `API_PROXY=http://localhost:8014 npm run dev -- --port 5184 --strictPort`. Para todo lo que arranques al acabar.
+
+## Al terminar
+1. `npm run lint`, `npm test` y `npm run build` sin errores (pega el final).
+2. Commit en `feat/temas-arrastrar` (castellano, estilo del repo, última línea `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`). **Sin push.**
+3. "Foto" para que el usuario valide: PNG a 1440×900 en `capturas-validacion/` de tu checkout (con su propio `.gitignore` con `*`, fuera del commit): la lista de temas sin flechas y con asas; un tema a mitad de arrastre; el orden nuevo tras soltar (y tras recargar, para ver que se guardó); un nivel reordenado; y, si lo haces, un nivel movido a otro tema. Si puedes, también un GIF o una secuencia de capturas del arrastre. Usa la herramienta de navegador/preview que tengas y cierra las pestañas.
+4. Informe final al usuario: ruta del checkout, rama, hash, archivos tocados, rutas absolutas de las capturas (muéstraselas) y decisiones.
+
+---
+
+<task-notification>
+<task-id>bmw25ndnu</task-id>
+<tool-use-id>toolu_01UrAT9skaKuXRG147sd7KHK</tool-use-id>
+<output-file>/tmp/claude-1000/-home-amarualvina--t3-worktrees-Front-feat-temas-arrastrar-36e74c23507e8fac/b6eca310-3e16-4c5a-b568-a356c6582da4/tasks/bmw25ndnu.output</output-file>
+<status>failed</status>
+<summary>Background command "API_PROXY=http://localhost:8014 nix develop /home/amarualvina/ganadores -c npm run dev -- --port 5184 --strictPort &gt; /tmp/claude-1000/-home-amarualvina--t3-worktrees-Front-feat-temas-arrastrar-36e74c23507e8fac/b6eca310-3e16-4c5a-b568-a356c6582da4/scratchpad/front.log 2&gt;&amp;1" failed with exit code 143</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bgaviclwp</task-id>
+<tool-use-id>toolu_01FVbuNrZNGmCUGjweBefvk4</tool-use-id>
+<output-file>/tmp/claude-1000/-home-amarualvina--t3-worktrees-Front-feat-temas-arrastrar-36e74c23507e8fac/b6eca310-3e16-4c5a-b568-a356c6582da4/tasks/bgaviclwp.output</output-file>
+<status>failed</status>
+<summary>Background command "cd /home/amarualvina/ganadores/back &amp;&amp; DATABASE_URL=REDACTED nix develop /home/amarualvina/ganadores -c uv run uvicorn app.main:app --port 8014 &gt; /tmp/claude-1000/-home-amarualvina--t3-worktrees-Front-feat-temas-arrastrar-36e74c23507e8fac/b6eca310-3e16-4c5a-b568-a356c6582da4/scratchpad/back.log 2&gt;&amp;1" failed with exit code 143</summary>
+</task-notification>
