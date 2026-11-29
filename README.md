@@ -1,4 +1,4 @@
-# Code2Escape — Islas de la memoria
+# Learn2Code — Islas de la memoria
 
 Juego educativo para aprender a programar. Cada **asignatura** (subject) es un
 **archipiélago**: sus **temas** (topics) son las islas, en orden, y los **niveles**
@@ -128,7 +128,7 @@ En el editor, ⚙ (chat) y «⚙ Voz» (narración) muestran si el back está co
 ### Vestuario
 
 El personaje adapta los sprites de MetroCity que usa Pixel Agents OpenCode,
-con atuendos y accesorios de exploración propios de Code2Escape.
+con atuendos y accesorios de exploración propios de Learn2Code.
 
 ![Ficha de personaje con nombre de usuario, vista previa y equipamiento](capturas/web-vestuario.png)
 

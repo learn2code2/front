@@ -1,5 +1,5 @@
 {
-  description = "Code2Escape: entorno de desarrollo y arranque rápido de la web";
+  description = "Learn2Code: entorno de desarrollo y arranque rápido de la web";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 

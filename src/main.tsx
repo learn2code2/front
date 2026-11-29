@@ -225,8 +225,8 @@ function App() {
       avatarControl={avatarControl} enter={enter} busy={Boolean(iris)} /> : <>
     <header className="site-header">
       <div className="header-inner">
-        <a className="brand" href="/" aria-label="Code2Escape, inicio">
-          <span className="brand-icon" aria-hidden="true">[2]</span><strong>Code<span>2</span>Escape</strong></a>
+        <a className="brand" href="/" aria-label="Learn2Code, inicio">
+          <span className="brand-icon" aria-hidden="true">[2]</span><strong>Learn<span>2</span>Code</strong></a>
         <nav aria-label="Navegación principal">
           <a href="/" aria-current={home ? 'page' : undefined}><Home aria-hidden="true" /> Inicio</a>
           <a href="/join" aria-current={joining ? 'page' : undefined}><Key aria-hidden="true" /> Unirse</a>
