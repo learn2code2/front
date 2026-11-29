@@ -788,9 +788,11 @@ export function drawLayoutTerrain(ctx: CanvasRenderingContext2D, layout: WorldLa
   ctx.restore()
 }
 
-export function drawLayoutOverworld(ctx: CanvasRenderingContext2D, terrain: HTMLCanvasElement, layout: WorldLayout, avatar: Avatar,
-  position: { x: number; y: number; direction: number; frame: number },
-  { width, height, originX, originY }: { width: number; height: number; originX: number; originY: number }, time: number,
+type View = { width: number; height: number; originX: number; originY: number }
+
+// El paisaje sin nadie: mar, velero, islas y banderines. Lo pinta también el fondo de la portada.
+export function drawLayoutScenery(ctx: CanvasRenderingContext2D, terrain: HTMLCanvasElement, layout: WorldLayout,
+  { width, height, originX, originY }: View, time: number,
 ) {
   ctx.save()
   ctx.translate(originX, originY)
@@ -798,6 +800,15 @@ export function drawLayoutOverworld(ctx: CanvasRenderingContext2D, terrain: HTML
   drawBoat(ctx, time, layout.boat)
   ctx.drawImage(terrain, layout.extent.left, layout.extent.top)
   layout.islands.forEach(({ flag, biome }, i) => flag && drawPennant(ctx, flag.x, flag.y, pennants[biome], time, i))
+  ctx.restore()
+}
+
+export function drawLayoutOverworld(ctx: CanvasRenderingContext2D, terrain: HTMLCanvasElement, layout: WorldLayout, avatar: Avatar,
+  position: { x: number; y: number; direction: number; frame: number }, view: View, time: number,
+) {
+  drawLayoutScenery(ctx, terrain, layout, view, time)
+  ctx.save()
+  ctx.translate(view.originX, view.originY)
   drawAvatar(ctx, avatar, position.x, position.y, position.direction, position.frame)
   ctx.restore()
 }

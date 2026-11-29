@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { ArrowRight, Clock, Key, Map, User as UserIcon } from 'pixelarticons/react'
+import { ArrowRight, Check, Clock, Key, Map, User as UserIcon, Volume2, VolumeX } from 'pixelarticons/react'
+import { PixelCanvas } from '../components/PixelCanvas.tsx'
 import { SessionGate } from '../components/SessionGate.tsx'
+import { TitleBackdrop } from '../components/TitleBackdrop.tsx'
+import { drawAvatar } from '../game/avatarArt.ts'
+import { playSound, saveSound, soundEnabled } from '../game/cartridgeSound.ts'
+import { storedAvatar } from '../services/avatarStore.ts'
 import { MOCK_JOIN_CODES } from '../services/worldMocks.ts'
 import { ApiError, joinSubject, listSubjects, normalizeJoinCode, USE_MOCKS } from '../services/worldApi.ts'
 import { logout, me } from '../services/session.ts'
@@ -60,11 +65,82 @@ function StudentSubjects({ onUnauthorized }: { onUnauthorized: () => void }) {
   </ul>
 }
 
-// Portada (/), el único home: sin sesión, el login; el profe se va a su menú; el alumno ve sus
+// Portada sin sesión (o sin rol): pantalla de título a pantalla completa sobre el archipiélago. «Tengo un código»
+// no entra todavía: guarda el código en la URL (/join/:código, onCode) y, al tener sesión de alumno, se entra con él.
+function TitleScreen({ user, code, onUser, onCode }: {
+  user: User | null | 'error'; code: string; onUser: (user: User | null) => void; onCode: (code: string) => void
+}) {
+  const [asking, setAsking] = useState(false)
+  const [draft, setDraft] = useState(code)
+  const [error, setError] = useState('')
+  const [sound, setSound] = useState(soundEnabled)
+  const [avatar] = useState(storedAvatar)
+
+  function save(event: FormEvent) {
+    event.preventDefault()
+    const normalized = normalizeJoinCode(draft)
+    if (!normalized) setError('Escribe el código que te ha dado tu profe.')
+    else onCode(normalized)
+  }
+
+  return <main className="title-screen">
+    <TitleBackdrop />
+    <header className="title-top">
+      <a className="brand title-pill" href="/" aria-label="Learn2Code, inicio">
+        <span className="brand-icon" aria-hidden="true">[2]</span><strong>Learn<span>2</span>Code</strong></a>
+      <div className="title-actions">
+        <button type="button" className="title-pill" aria-expanded={asking} aria-controls="title-code"
+          onClick={() => setAsking(!asking)}>
+          {code ? <><Check aria-hidden="true" /> Código <strong>{code}</strong></> : <><Key aria-hidden="true" /> Tengo un código</>}
+        </button>
+        <button type="button" className="title-pill title-sound" aria-label="Sonido" aria-pressed={sound} onClick={() => {
+          setSound(!sound)
+          saveSound(!sound)
+          if (!sound) void playSound('step')
+        }}>{sound ? <Volume2 aria-hidden="true" /> : <VolumeX aria-hidden="true" />}</button>
+        {asking && <form id="title-code" className="join-form title-code" onSubmit={save} noValidate
+          onKeyDown={(event) => { if (event.key === 'Escape') setAsking(false) }}>
+          <label htmlFor="join-code">Código de clase</label>
+          <input id="join-code" value={draft} maxLength={32} placeholder="PRG-4K7" autoFocus
+            autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="done"
+            aria-invalid={Boolean(error)} aria-describedby="join-error"
+            onChange={(event) => { setDraft(event.target.value.toUpperCase()); setError('') }} />
+          <p id="join-error" className="join-error" role="alert">{error}</p>
+          <button type="submit" className="join-submit">Guardar el código</button>
+        </form>}
+      </div>
+    </header>
+    <section className="join-cartridge title-card" aria-labelledby="join-title">
+      <div className="join-label">
+        <div className="title-kicker">
+          <span className="join-eyebrow"><Key aria-hidden="true" /> LEARN2CODE</span>
+          <span className="title-sprite"><PixelCanvas width={24} height={36} label="Tu personaje"
+            draw={(ctx) => { ctx.clearRect(0, 0, 24, 36); drawAvatar(ctx, avatar, 12, 33) }} /></span>
+        </div>
+        <h1 id="join-title" tabIndex={-1}>Entra a tu clase</h1>
+        <p>Aprende a programar paso a paso, con los temas y niveles que prepara tu profe. Si eres profe, entra para crear tus asignaturas.</p>
+        <ul className="title-tags">
+          <li>Teoría y práctica</li>
+          <li>Un mapa por asignatura</li>
+          <li>Tu profe te guía</li>
+        </ul>
+      </div>
+      <div className="title-access">
+        {code && <p className="title-pending"><Check aria-hidden="true" />
+          <span>Entra como alumno y pasarás directo a la clase <strong>{code}</strong>.</span></p>}
+        {user === 'error'
+          ? <p className="join-error" role="alert">No se ha podido conectar con el servidor. Recarga la página en un momento.</p>
+          : <SessionGate user={user} onUser={onUser} />}
+      </div>
+    </section>
+  </main>
+}
+
+// Portada (/), el único home: sin sesión, la pantalla de título con el login; el profe se va a su menú; el alumno ve sus
 // archipiélagos y, en la misma pantalla, puede unirse a otro con el join_code que le ha dado el profe.
 // Con initialCode (enlace /join/:joinCode que reparte el profe) se intenta entrar nada más tener sesión de alumno.
-export function HomePage({ initialCode, onJoined, onTeacher }: {
-  initialCode?: string; onJoined: (subjectId: string) => void; onTeacher: () => void
+export function HomePage({ initialCode, onJoined, onTeacher, onCode }: {
+  initialCode?: string; onJoined: (subjectId: string) => void; onTeacher: () => void; onCode: (code: string) => void
 }) {
   const [user, setUser] = useState<User | null | 'loading' | 'error'>(USE_MOCKS ? MOCK_STUDENT : 'loading')
   const [code, setCode] = useState(() => normalizeJoinCode(initialCode ?? ''))
@@ -142,10 +218,10 @@ export function HomePage({ initialCode, onJoined, onTeacher }: {
     }
   }, [student])
 
+  if (user === 'loading') return <main className="page" aria-busy="true" />
+  if (user === 'error' || !user?.role) return <TitleScreen user={user} code={code} onUser={setUser} onCode={onCode} />
   let body
-  if (user === 'loading' || teacher) body = <p className="join-session-text" aria-busy="true">Comprobando tu sesión…</p>
-  else if (user === 'error') body = <p className="join-error" role="alert">No se ha podido conectar con el servidor. Recarga la página en un momento.</p>
-  else if (!user || !user.role) body = <SessionGate user={user} onUser={setUser} />
+  if (teacher) body = <p className="join-session-text" aria-busy="true">Comprobando tu sesión…</p>
   else body = <>
     <div className="join-form">
       <span className="join-form-title">Tus asignaturas</span>
