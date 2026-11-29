@@ -37,7 +37,7 @@ const MENSAJES = {
   not_a_member: 'Esta asignatura no es tuya.',
   prerequisite_not_found: 'Uno de los prerrequisitos ya no existe.',
   prerequisite_other_subject: 'Los prerrequisitos tienen que ser de la misma asignatura.',
-  prerequisite_cycle: 'Esos prerrequisitos harían un círculo: un artifact acabaría exigiéndose a sí mismo.',
+  prerequisite_cycle: 'Esos prerrequisitos harían un círculo: un nivel acabaría exigiéndose a sí mismo.',
   topic_other_subject: 'Solo se puede mover a un tema de la misma asignatura.',
   demo_login_disabled: 'El login demo está desactivado en este servidor.',
   role_already_set: 'Esta cuenta ya tiene un rol.',

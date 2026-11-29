@@ -38,8 +38,8 @@ export function SessionGate({ user, onUser }: { user: User | null; onUser: (user
   return <div className="join-form join-session" aria-busy={loading}>
     {user ? <>
       <p className="join-session-text">Hola, <strong>{user.name}</strong>. ¿Cómo vas a usar Learn2Code?</p>
-      <button type="button" className="join-submit" disabled={loading} onClick={() => choose('student')}>Soy alumno: quiero jugar</button>
-      <button type="button" className="join-chip join-wide" disabled={loading} onClick={() => choose('teacher')}>Soy profe: quiero crear islas</button>
+      <button type="button" className="join-submit" disabled={loading} onClick={() => choose('student')}>Soy alumno: quiero aprender</button>
+      <button type="button" className="join-chip join-wide" disabled={loading} onClick={() => choose('teacher')}>Soy profe: quiero crear asignaturas</button>
     </> : <>
       <span className="join-form-title">Inicia sesión</span>
       <div className="join-codes">

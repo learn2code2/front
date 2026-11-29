@@ -161,9 +161,9 @@ export async function completeArtifact(subjectId: string, artifactId: string): P
 /** Motivo legible de un error del back al jugar (bloqueos, sesión, matrícula). */
 export function playErrorMessage(error: unknown) {
   if (!(error instanceof ApiError)) return 'No se ha podido conectar con el servidor. Inténtalo de nuevo en un momento.'
-  if (error.code === 'artifact_locked') return 'Este puesto todavía está bloqueado: completa antes los puestos que pide.'
+  if (error.code === 'artifact_locked') return 'Este nivel todavía está bloqueado: antes completa los niveles que pide.'
   if (error.status === 401) return 'Tu sesión ha caducado. Vuelve a entrar con tu cuenta.'
   if (error.code === 'not_a_member') return 'No estás en esta asignatura. Entra con el código que te ha dado tu profe.'
-  if (error.status === 404) return 'Ese puesto ya no existe: puede que tu profe lo haya borrado.'
+  if (error.status === 404) return 'Ese nivel ya no existe: puede que tu profe lo haya borrado.'
   return `El servidor no ha podido guardarlo (${error.code || error.status}).`
 }

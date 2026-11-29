@@ -219,7 +219,7 @@ export function montarChat(contenedor, api) {
     const pintar = () => {
       caja.className = `prop estado-${m.estado}`;
       caja.replaceChildren(...[
-        h('div', { class: 'prop-titulo' }, p.modo === 'crear' ? `Nuevo artifact · «${p.doc.title}»` : 'Cambios propuestos'),
+        h('div', { class: 'prop-titulo' }, p.modo === 'crear' ? `Nivel nuevo · «${p.doc.title}»` : 'Cambios propuestos'),
         p.errores ? h('div', { class: 'prop-error' }, `⚠ Sigue con ${p.errores.length} error(es): ${p.errores[0]}`) : null,
         h('ul', {}, p.resumen.map((x) => h('li', {}, x))),
         m.estado === 'pendiente'
@@ -245,7 +245,7 @@ export function montarChat(contenedor, api) {
   function bienvenida() {
     return h('div', { class: 'chat-vacio' },
       h('div', { class: 'chat-vacio-ico' }, '✦'),
-      h('strong', {}, api.documento() ? 'Pídeme cambios en este artifact' : 'Elige un artifact o pídeme uno nuevo'),
+      h('strong', {}, api.documento() ? 'Pídeme cambios en este nivel' : 'Elige un nivel o pídeme uno nuevo'),
       h('p', {}, 'Las propuestas se ven en el lienzo antes de aplicarlas. Selecciona un objeto para hablar solo de él.'),
       avisoBack);
   }
@@ -253,9 +253,9 @@ export function montarChat(contenedor, api) {
   function pintarContexto() {
     const sel = api.seleccion();
     contexto.replaceChildren(...(sel
-      ? [h('span', { class: 'chip-ctx' }, `Sobre ${sel.id}`, h('button', { title: 'Hablar del artifact entero', 'aria-label': 'Quitar', onclick: () => api.deseleccionar() }, '✕'))]
+      ? [h('span', { class: 'chip-ctx' }, `Sobre ${sel.id}`, h('button', { title: 'Hablar del nivel entero', 'aria-label': 'Quitar', onclick: () => api.deseleccionar() }, '✕'))]
       : api.documento() ? [h('span', { class: 'chip-ctx suave' }, `Sobre «${api.documento().title}»`)] : []));
-    entrada.placeholder = sel ? `Pide algo sobre ${sel.id}…` : api.documento() ? 'Pide cambios o pregunta…' : 'Pide un artifact nuevo para el tema…';
+    entrada.placeholder = sel ? `Pide algo sobre ${sel.id}…` : api.documento() ? 'Pide cambios o pregunta…' : 'Pide un nivel nuevo para el tema…';
     sugeridas.replaceChildren(...(api.documento() && !ocupado ? sugerencias(sel).slice(0, 3) : []).map((t) => h('button', { class: 'chip-sug', onclick: () => enviar(t) }, t)));
   }
 

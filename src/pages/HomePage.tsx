@@ -42,7 +42,7 @@ function StudentSubjects({ onUnauthorized }: { onUnauthorized: () => void }) {
     })
     return () => { alive = false }
   }, [])
-  if (subjects === 'loading') return <p className="join-session-text" aria-busy="true">Buscando tus archipiélagos…</p>
+  if (subjects === 'loading') return <p className="join-session-text" aria-busy="true">Cargando tus asignaturas…</p>
   if (subjects === 'error') return <p className="join-error" role="alert">No se han podido cargar tus asignaturas. Recarga la página en un momento.</p>
   if (!subjects.length) return <p className="join-session-text">Todavía no estás en ninguna asignatura: escribe abajo el código que te ha dado tu profe.</p>
   return <ul className="join-subjects">
@@ -52,7 +52,7 @@ function StudentSubjects({ onUnauthorized }: { onUnauthorized: () => void }) {
         <span>
           <strong>{title}</strong>
           {description && <small>{description}</small>}
-          <small>{topic_count} {topic_count === 1 ? 'isla' : 'islas'} · {completed_count ?? 0}/{artifact_count} puestos superados</small>
+          <small>{topic_count} {topic_count === 1 ? 'tema' : 'temas'} · {completed_count ?? 0}/{artifact_count} niveles completados</small>
         </span>
         <ArrowRight aria-hidden="true" />
       </a>
@@ -94,7 +94,7 @@ export function HomePage({ initialCode, onJoined, onTeacher }: {
       const subject = await joinSubject(normalized)
       if (!alive.current) return
       if (!subject) {
-        fail(`No hay ningún archipiélago con el código ${normalized}. Revisa que esté bien escrito.`)
+        fail(`No encontramos ninguna clase con el código ${normalized}. Revisa que esté bien escrito.`)
         return
       }
       rememberCode(normalized)
@@ -148,11 +148,11 @@ export function HomePage({ initialCode, onJoined, onTeacher }: {
   else if (!user || !user.role) body = <SessionGate user={user} onUser={setUser} />
   else body = <>
     <div className="join-form">
-      <span className="join-form-title">Tus archipiélagos</span>
+      <span className="join-form-title">Tus asignaturas</span>
       <StudentSubjects onUnauthorized={() => setUser(null)} />
     </div>
     <form className="join-form join-extra" onSubmit={submit} aria-busy={loading} noValidate>
-      <label htmlFor="join-code">Unirme con un código</label>
+      <label htmlFor="join-code">¿Te han dado un código de clase?</label>
       <input id="join-code" className={shaking ? 'shake' : undefined} value={code} maxLength={32}
         placeholder="PRG-4K7" autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false}
         enterKeyHint="go" aria-invalid={Boolean(error)} aria-describedby="join-error" readOnly={loading}
@@ -160,7 +160,7 @@ export function HomePage({ initialCode, onJoined, onTeacher }: {
         onAnimationEnd={() => setShaking(false)} />
       <p id="join-error" className="join-error" role="alert">{error}</p>
       <button type="submit" className="join-submit" disabled={loading}>
-        {loading ? 'Buscando el archipiélago…' : 'Entrar al archipiélago ↵'}
+        {loading ? 'Buscando la clase…' : 'Entrar a la clase ↵'}
       </button>
     </form>
   </>
@@ -169,10 +169,10 @@ export function HomePage({ initialCode, onJoined, onTeacher }: {
     <section className="join-cartridge" aria-labelledby="join-title">
       <div className="join-label">
         <span className="join-eyebrow"><Key aria-hidden="true" /> LEARN2CODE</span>
-        <h1 id="join-title" tabIndex={-1}>{student ? 'Elige tu archipiélago' : 'Entra a tu archipiélago'}</h1>
+        <h1 id="join-title" tabIndex={-1}>{student ? '¿Qué vas a aprender hoy?' : 'Entra a tu clase'}</h1>
         <p>{student
-          ? 'Cada asignatura es un archipiélago: sus temas son las islas y sus niveles, los puestos que hay que superar.'
-          : 'Los alumnos juegan el archipiélago de su asignatura; los profes crean sus islas y niveles.'}</p>
+          ? 'Elige una asignatura y sigue donde lo dejaste. Cada tema tiene niveles de teoría y práctica; en el mapa, cada tema es una isla.'
+          : 'Aprende a programar paso a paso, con los temas y niveles que prepara tu profe. Si eres profe, entra para crear tus asignaturas.'}</p>
       </div>
       {body}
       {student && !USE_MOCKS && <p className="join-who">

@@ -6,7 +6,7 @@ import './artifactRoom.css'
 
 /** Lo que la sala enseña de un nivel: su document lo juega el player. */
 export interface RoomArtifact { id: string; title: string; topic: string; kind: ArtifactKind; document: unknown }
-const kindLabel = { theory: 'Teoría', practice: 'Ejercicios' }
+const kindLabel = { theory: 'Teoría', practice: 'Práctica' }
 
 // La sala de un puesto del mapa: el artifact se juega en el player (public/aula/player) y, al completarlo,
 // el puesto queda superado. onComplete puede ser asíncrono (guardar en el back): el aviso espera a que acabe
@@ -44,18 +44,18 @@ export function ArtifactRoom({ label, artifact, avatarControl, mapLink, onComple
     <header className="room-topbar">
       <div className="room-topbar-left">
         <a className="room-back" href={mapLink}><ArrowLeft aria-hidden="true" /><span>Mapa</span></a>
-        <span className="room-code-pill">SALA {label}</span>
+        <span className="room-code-pill">NIVEL {label}</span>
         <h1 tabIndex={-1}>{artifact.title}</h1>
-        <span className="artifact-topic" title={`Tema: ${artifact.topic}`}>Isla · {artifact.topic}</span>
+        <span className="artifact-topic" title={`Tema: ${artifact.topic}`}>Tema · {artifact.topic}</span>
       </div>
       <div className="room-topbar-right">
         <span className="room-kind-badge"><Flag aria-hidden="true" /> {kindLabel[artifact.kind]}</span>
         {avatarControl}
       </div>
     </header>
-    {done === 'saving' && <div className="artifact-done" role="status"><Check aria-hidden="true" /> Estación superada. Guardando tu progreso…</div>}
+    {done === 'saving' && <div className="artifact-done" role="status"><Check aria-hidden="true" /> ¡Nivel completado! Guardando tu progreso…</div>}
     {done === 'saved' && <div className="artifact-done" role="status">
-      <Check aria-hidden="true" /> Estación superada. Tu progreso se ha guardado.
+      <Check aria-hidden="true" /> ¡Nivel completado! Tu progreso se ha guardado.
       <a className="button primary" href={mapLink}>Volver al mapa <ArrowRight aria-hidden="true" /></a>
     </div>}
     {typeof done === 'object' && done && <div className="artifact-done artifact-error" role="alert">
