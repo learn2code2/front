@@ -83,6 +83,19 @@ asignaturas, temas y artifacts sin escribir HTML ni código. Cada artifact es un
   Lo comparten el editor y el juego a través de `public/aula/datos.js` y `src/services/aula.ts`.
 - Lo creado se guarda en el `localStorage` del navegador hasta que exista la API del back.
 
+### 📊 Mi clase y chat con los alumnos
+
+- En el editor, la pestaña **📊 Mi clase** muestra el mapa de la clase (cada estación en verde, ámbar
+  o rojo), los alumnos que hay que revisar y su ficha. **✦ Resumir la clase** pide a la IA los
+  patrones, los alumnos a revisar y acciones («Crear refuerzo» lleva el encargo al chat del
+  contenido). En la ficha de cada alumno está el chat con él y **✦ Redactar con IA**: un borrador
+  que el profe edita antes de enviar. A la IA solo le llegan seudónimos.
+- En el juego, el botón **📬 Profe** abre el chat del alumno; desde una sala, la pregunta lleva su
+  contexto («Sala 1-2»).
+- De momento la clase es **simulada** (`GET /ai/demo/class-results` del back) y los mensajes se
+  guardan en este navegador (`public/aula/chat.js`), con un selector «Demo · eres» en vez de login.
+  El contrato de las tablas y rutas reales está en `back/docs/ACTIVITY_AND_CHAT.md`.
+
 ### IA y voz: necesitan el back
 
 El chat (OpenAI) y la narración (ElevenLabs) los llama el back; las claves solo están en `back/.env`

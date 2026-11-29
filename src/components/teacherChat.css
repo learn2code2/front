@@ -1,0 +1,40 @@
+/* 📬 Chat del alumno con su profe: flotante, por encima de la barra del player. */
+.teacher-chat { position: fixed; right: 16px; bottom: 92px; z-index: 50; display: grid; justify-items: end; gap: 8px; font-family: Inter, sans-serif }
+.tc-button {
+  display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 14px;
+  background: var(--desk); color: var(--ink); border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--ink);
+  font: 700 14px var(--heading);
+}
+.tc-button:hover { background: #f5f2e3 }
+.tc-button:active { translate: 2px 2px; box-shadow: none }
+.tc-button svg { width: 18px; height: 18px }
+.tc-badge { background: #c2463e; color: #fff; font: 400 11px var(--display); padding: 1px 6px; border: 2px solid var(--ink) }
+.tc-panel {
+  width: min(360px, calc(100vw - 32px)); max-height: min(520px, calc(100dvh - 160px)); display: flex; flex-direction: column;
+  background: #fbfaf3; color: var(--ink); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink);
+}
+.tc-panel header { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px 8px 12px; border-bottom: 2px solid var(--ink); background: var(--desk) }
+.tc-panel header strong { font: 700 15px var(--heading) }
+.tc-close { border: 0; background: none; padding: 2px; color: var(--ink) }
+.tc-demo { display: flex; align-items: center; gap: 8px; padding: 6px 12px; font: 400 10px var(--display); color: #4e5b60; background: #fbefd0; border-bottom: 1px solid #cfd2c4 }
+.tc-demo select { flex: 1; font: 13px Inter, sans-serif; padding: 2px 4px; border: 1px solid #cfd2c4; background: #fff }
+.tc-thread { flex: 1; min-height: 140px; overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; background: #efede2 }
+.tc-msg { max-width: 85%; padding: 7px 10px; border: 2px solid var(--ink); display: grid; gap: 2px; font-size: 14px; line-height: 1.4 }
+.tc-msg p { margin: 0; color: inherit; white-space: pre-wrap }
+.tc-msg.profe { align-self: flex-start; background: #fff }
+.tc-msg.alumno { align-self: flex-end; background: #1d4b58; color: #fff }
+.tc-meta, .tc-context { font-size: 11px; opacity: .75 }
+.tc-context { font-weight: 700; opacity: .9 }
+.tc-empty { margin: 0; padding: 12px; font-size: 13px; color: #4e5b60 }
+.tc-form { display: grid; grid-template-columns: 1fr auto; gap: 6px; padding: 8px 10px; border-top: 2px solid var(--ink) }
+.tc-about { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; font-size: 12px; color: #385a57 }
+.tc-form textarea { resize: none; font: 14px Inter, sans-serif; padding: 6px 8px; border: 2px solid var(--ink); background: #fff }
+.tc-send { align-self: end; height: 36px; padding: 0 12px; background: #1d4b58; color: #fff; border: 2px solid var(--ink); font: 700 13px var(--heading) }
+.tc-send:disabled { opacity: .5 }
+@media (max-width: 640px) { .teacher-chat { bottom: 84px; right: 10px } }
+.tc-msg code { font: 12.5px var(--mono); background: rgba(20,38,44,.08); padding: 0 4px }
+.tc-msg.alumno code { background: rgba(255,255,255,.18) }
+/* En el mapa, arriba a la derecha (bajo el marcador de salas) para no tapar la tarjeta de la estación. */
+.teacher-chat.on-map { top: 82px; bottom: auto }
+.teacher-chat.on-map .tc-button { order: -1 }
+.teacher-chat.on-map .tc-panel { max-height: min(520px, calc(100dvh - 140px)) }

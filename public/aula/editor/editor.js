@@ -7,6 +7,8 @@ import { estadoPantalla } from '../schema/estado.js';
 import { PLANTILLAS } from '../examples/index.js';
 import { cargarDatos, guardarDatos, semilla, cargarPlantilla, leerMundo, todosLosArtifacts, CLAVE } from '../datos.js';
 import { montarChat, estadoBack } from './ia.js';
+import { montarClase } from './clase.js';
+import * as mensajesChat from '../chat.js';
 import { campoEspecial, AVANZADAS } from './campos.js';
 import { ejecutarPython, entradasDe, soloEntradas, pasosDesdeTraza } from '../player/runner.js';
 import { fragmentosDe, generarVarios, firmaVoz, tieneAudio, reproducir, parar as pararVoz, leerConfigVoz, guardarConfigVoz } from '../player/voz.js';
@@ -958,7 +960,34 @@ ia = montarChat($('#chat'), {
   cerrarModal,
   h,
 });
+// ---------- pestañas: ✏️ Contenido · 📊 Mi clase ----------
+const clase = montarClase($('#clase'), {
+  h,
+  crearRefuerzo: (texto) => { cambiarPestana('contenido'); ia.escribir(texto); },
+  abrirArtifact: (id) => { cambiarPestana('contenido'); if (id && buscarArt(id).art) seleccionarArt(id); },
+});
+function cambiarPestana(p) {
+  const enClase = p === 'clase';
+  document.body.classList.toggle('modo-clase', enClase);
+  $('#clase').hidden = !enClase;
+  $('#tab-contenido').classList.toggle('activa', !enClase); $('#tab-contenido').setAttribute('aria-pressed', String(!enClase));
+  $('#tab-clase').classList.toggle('activa', enClase); $('#tab-clase').setAttribute('aria-pressed', String(enClase));
+  try { localStorage.setItem('aula-editor.pestana', p); } catch { /* */ }
+  if (enClase) clase.activar(); else refrescar();
+}
+$('#tab-contenido').onclick = () => cambiarPestana('contenido');
+$('#tab-clase').onclick = () => cambiarPestana('clase');
+// Mensajes de alumnos sin leer: aviso en la pestaña aunque estés editando contenido.
+function avisoMensajes() {
+  const n = mensajesChat.conversaciones().reduce((t, c) => t + mensajesChat.noLeidos(c.alumnoId, 'profe'), 0);
+  $('#tab-clase-aviso').hidden = !n;
+  $('#tab-clase-aviso').textContent = n;
+}
+mensajesChat.alCambiar(avisoMensajes);
+avisoMensajes();
+
 refrescar();
+if ((() => { try { return localStorage.getItem('aula-editor.pestana'); } catch { return null; } })() === 'clase') cambiarPestana('clase');
 // El player puede haber enviado "ready" antes de que este script escuchara: le preguntamos.
 lienzo.contentWindow?.postMessage({ type: 'ping' }, '*');
 lienzo.addEventListener('load', () => lienzo.contentWindow.postMessage({ type: 'ping' }, '*'));

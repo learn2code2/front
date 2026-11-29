@@ -14,6 +14,7 @@ import type { Avatar } from './game/avatar.ts'
 import { DEMO_ID, roomLock } from './game/worlds.ts'
 import type { Room, World } from './types/world.ts'
 import { ArtifactRoom } from './pages/ArtifactRoom.tsx'
+import { TeacherChat } from './components/TeacherChat.tsx'
 import { EditorPage } from './pages/EditorPage.tsx'
 import { OverworldMap } from './pages/OverworldMap.tsx'
 import { RoomView } from './pages/RoomView.tsx'
@@ -167,6 +168,7 @@ function App() {
       {play ? game : editing ? <EditorPage /> : <Message title="Página no encontrada" text="Vuelve al mapa para continuar." />}
     </>}
     </div>
+    {play && !iris && <TeacherChat roomId={roomId} />}
   </div>
 }
 

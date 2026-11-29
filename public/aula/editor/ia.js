@@ -339,6 +339,8 @@ export function montarChat(contenedor, api) {
     /** El editor avisa de que una propuesta se aceptó o descartó. */
     propuestaResuelta(id, estado) { const t = tarjetas.get(id); if (t && t.msg.estado === 'pendiente') { t.msg.estado = estado; t.pintar(); } },
     enfocar() { entrada.focus(); },
+    /** Deja escrita una petición (p. ej. «Crear refuerzo» desde Mi clase) para que el profe la revise y la envíe. */
+    escribir(texto) { entrada.value = texto; autoAlto(); entrada.focus(); entrada.setSelectionRange(texto.length, texto.length); },
     /** Crear un artifact nuevo en un tema (desde la galería). */
     crear(tema, texto) { return enviar(texto, { forzarCrear: true, tema }); },
   };

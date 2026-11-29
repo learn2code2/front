@@ -342,3 +342,83 @@ ol.guion small { color: var(--suave); font-family: "Silkscreen", monospace; font
 .lienzo-marco > #lienzo { flex: 1; min-width: 0; }
 .lienzo-marco > .inspector { position: static; flex: none; width: 330px; height: 100%; box-shadow: none; }
 .intro-ajustes { padding-right: 28px; }
+
+/* ---------- pestañas: ✏️ Contenido · 📊 Mi clase ---------- */
+.pestanas-editor { display: flex; gap: 2px; margin-left: 14px; background: var(--oscuro-2); padding: 3px; border-radius: 6px; }
+.pestanas-editor button { border: 0; background: none; color: var(--oscuro-texto); padding: 5px 12px; font-weight: 600; border-radius: 4px; display: inline-flex; gap: 6px; align-items: center; }
+.pestanas-editor button:hover:not(:disabled) { color: #fff; }
+.pestanas-editor button.activa { background: #f4b942; color: var(--oscuro); }
+.aviso-pestana { background: var(--mal); color: #fff; font-size: 11px; border-radius: 99px; padding: 0 6px; }
+.aviso-pestana[hidden] { display: none; }
+body.modo-clase #arbol, body.modo-clase .centro, body.modo-clase #chat, body.modo-clase .cab > button, body.modo-clase #validez { display: none; }
+
+/* ---------- vista Mi clase ---------- */
+.clase { grid-column: 1 / -1; grid-row: 2; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(380px, 1fr); gap: 14px; padding: 14px; overflow: hidden; min-height: 0; }
+.clase[hidden] { display: none; }
+.clase-izq, .clase-der { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow: auto; }
+.clase-bloque { background: var(--panel); border: 1px solid var(--borde); border-radius: 6px; padding: 12px 14px; display: grid; gap: 10px; }
+.clase-bloque h3 { margin: 0; display: flex; align-items: center; gap: 8px; font: 600 15px "Space Grotesk", "Inter", sans-serif; }
+.clase-bloque h3 > :last-child:not(:first-child) { margin-left: auto; }
+.clase-bloque h3 select { width: auto; padding: 3px 6px; font: 400 12.5px "Inter", sans-serif; }
+.aviso-demo { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--suave); background: #fbefd0; border-radius: 4px; padding: 6px 10px; }
+.aviso-demo button { margin-left: auto; }
+
+.mapa-clase { display: grid; gap: 8px; }
+.isla-clase { display: grid; grid-template-columns: 110px repeat(3, 1fr); gap: 6px; align-items: stretch; }
+.isla-nombre { font: 400 10px "Silkscreen", monospace; color: var(--suave); align-self: center; }
+.estacion-clase { display: grid; gap: 1px; text-align: left; padding: 6px 9px; border-radius: 4px; border: 2px solid transparent; min-width: 0; }
+.estacion-clase .est-id { font: 400 9px "Silkscreen", monospace; opacity: .7; }
+.estacion-clase b { font-size: 16px; }
+.estacion-clase small { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.estacion-clase.verde { background: #ddeee6; color: #24504c; }
+.estacion-clase.ambar { background: #fbefd0; color: #7a5a0c; }
+.estacion-clase.rojo { background: #f8e1dc; color: #8f2c26; }
+.estacion-clase.vacia { background: var(--fondo); color: var(--suave); }
+.estacion-clase.activa, .estacion-clase:hover:not(:disabled) { border-color: var(--oscuro); color: inherit; }
+.leyenda { display: flex; gap: 10px; align-items: center; font-size: 11px; color: var(--suave); }
+.leyenda button { margin-left: auto; }
+
+.lista-alumnos { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.lista-alumnos li { display: grid; grid-template-columns: 22px minmax(120px, 170px) 1fr auto; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 4px; cursor: pointer; }
+.lista-alumnos li:hover { background: var(--fondo); }
+.lista-alumnos li.sel { background: var(--acento-suave); }
+.lista-alumnos li.grupo { box-shadow: inset 3px 0 0 #f4b942; }
+.lista-alumnos .nombre { font-weight: 600; }
+.lista-alumnos small { color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.no-leidos { background: var(--mal); color: #fff; border-radius: 99px; font-size: 11px; padding: 1px 7px; }
+
+.resumen-ia { border-color: #d8cdf0; background: linear-gradient(180deg, #faf8ff, var(--panel) 40%); }
+.resumen-ia h3 { color: var(--ia); }
+.titular { margin: 0; font: 600 15px "Space Grotesk", sans-serif; }
+.patrones { display: grid; gap: 8px; }
+.patron { border-left: 3px solid var(--ia); padding: 4px 0 4px 10px; display: grid; gap: 3px; font-size: 13px; }
+.patron p { margin: 0; }
+.patron small { color: var(--suave); }
+.chips-alumnos { display: flex; gap: 4px; flex-wrap: wrap; }
+.chip-alumno { font-size: 11.5px; padding: 1px 8px; border-radius: 99px; background: var(--fondo); border-color: var(--borde); }
+.revisar { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 13px; }
+.revisar small { display: block; color: var(--suave); margin-top: 2px; }
+.acciones-ia { display: grid; gap: 6px; font-size: 13px; }
+.accion-ia { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 6px 8px; background: var(--fondo); border-radius: 4px; }
+.accion-ia small { color: var(--suave); }
+.accion-ia button { flex: none; }
+
+.ficha { flex: none; }
+.datos-alumno { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--suave); }
+.datos-alumno b { color: var(--texto); }
+.atasco { margin: 0; font-size: 13px; color: var(--mal); font-weight: 600; }
+.errores-alumno { display: flex; gap: 5px; flex-wrap: wrap; }
+.chip-error { font-size: 11.5px; padding: 2px 8px; border-radius: 99px; background: #f8e1dc; color: #8f2c26; }
+.hilo { overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 8px; background: var(--fondo); border-radius: 6px; min-height: 160px; max-height: 340px; }
+.burbuja code { font: 12px "JetBrains Mono", monospace; background: rgba(20,38,44,.08); padding: 0 4px; border-radius: 3px; }
+.burbuja.profe code { background: rgba(255,255,255,.18); }
+.burbuja { max-width: 85%; padding: 7px 10px; border-radius: 10px; font-size: 13px; display: grid; gap: 3px; }
+.burbuja p { margin: 0; }
+.burbuja.profe { align-self: flex-end; background: var(--acento); color: #fff; border-bottom-right-radius: 3px; }
+.burbuja.alumno { align-self: flex-start; background: #fff; border: 1px solid var(--borde); border-bottom-left-radius: 3px; }
+.burbuja .meta { font-size: 10.5px; opacity: .75; }
+.burbuja .contexto { font-size: 11px; font-weight: 600; opacity: .85; }
+.redactor { display: grid; gap: 6px; }
+.redactor .botones { display: flex; gap: 6px; align-items: center; }
+.nota-ia summary { font-size: 12px; color: var(--suave); cursor: pointer; }
+.nota-ia input { margin-top: 4px; }
