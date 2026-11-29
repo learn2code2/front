@@ -1059,7 +1059,9 @@ mensajesChat.alCambiar(avisoMensajes);
 avisoMensajes();
 
 refrescar();
-if ((() => { try { return localStorage.getItem('aula-editor.pestana'); } catch { return null; } })() === 'clase') cambiarPestana('clase');
+// Se abre en «Mi clase» si la URL lo pide (botón del menú del profe) o si fue la última pestaña usada.
+const pestanaInicial = parametros.get('tab') ?? (() => { try { return localStorage.getItem('aula-editor.pestana'); } catch { return null; } })();
+if (pestanaInicial === 'clase') cambiarPestana('clase');
 // El player puede haber enviado "ready" antes de que este script escuchara: le preguntamos.
 lienzo.contentWindow?.postMessage({ type: 'ping' }, '*');
 lienzo.addEventListener('load', () => lienzo.contentWindow.postMessage({ type: 'ping' }, '*'));
