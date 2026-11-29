@@ -1,0 +1,24 @@
+Eres el agente K. Trabajas SOLO en tu propio git worktree (este checkout, rama `feat/home-unico`, creada desde `main` del front de Learn2Code: React 19 + Vite 8 + TypeScript). En paralelo hay otros 3 agentes en otros worktrees: J oculta al profe el control del avatar «Explorador» (`AvatarEditor`), L cambia textos como «Entra a tu archipiélago» por otros más educativos, y M pone arrastrar-y-soltar en la lista de temas de `TeacherPage`. Para no pisaros: **no reescribas textos** más allá de lo imprescindible para la fusión (L se encarga de la redacción; si un texto tiene que cambiar por la fusión, déjalo lo más parecido posible al actual), no toques `AvatarEditor` ni la lista de temas de `TeacherPage`, y mantén los cambios donde haga falta para esta tarea.
+
+## Tarea
+«Unirse e Inicio son lo mismo: refactor a un solo home.» Hoy la cabecera (`src/main.tsx`) tiene «Inicio» (`/`) y «Unirse» (`/join`), y `src/pages/JoinPage.tsx` y lo que pinte `/` se solapan (login, «tus archipiélagos», formulario del código…). Léelo todo (`src/main.tsx`, `src/pages/JoinPage.tsx`, `src/components/SessionGate.tsx`, `src/services/session.ts`, `src/pages/TeacherPage.tsx` en lo que enlace a `/` o `/join`, los CSS relacionados y `README.md`) y entra en la app con cada rol para ver cómo se comporta hoy.
+- Un **único home en `/`**:
+  - Sin sesión: login (demo profe / demo alumno / Auth0, como ahora).
+  - Alumno: sus asignaturas para entrar a jugar + el formulario para unirse con un código, en la misma pantalla.
+  - Profe: lo que tenga sentido según el comportamiento actual (p. ej. ir a `/profe`); decide y explícalo.
+- Una sola entrada en la cabecera para el home; quita «Unirse» como pestaña aparte.
+- `/join` y `/join/:code` siguen funcionando por compatibilidad (enlaces que el profe ya ha repartido): `/join` redirige a `/`, `/join/:code` sigue entrando con ese código (o lleva a `/` con el código rellenado), sin duplicar la pantalla.
+- Elimina el código que quede duplicado o muerto tras la fusión (componentes, estilos, rutas) y actualiza los enlaces internos («Ir a la portada», «Mis archipiélagos», etc.) para que apunten al home.
+
+## Entorno (todo en LOCAL)
+- Commit solo en tu rama, **sin push y sin merge**. No toques otros worktrees, ni `/home/amarualvina/ganadores/Front`, ni el back.
+- NixOS: todo con `nix develop /home/amarualvina/ganadores -c <comando>` desde tu checkout. `npm ci` primero.
+- Back para desarrollar (no edites sus archivos ni ejecutes `uv sync`): desde `/home/amarualvina/ganadores/back`, `DATABASE_URL=REDACTED nix develop /home/amarualvina/ganadores -c uv run uvicorn app.main:app --port 8012` (Postgres local de docker ya levantada, migrada y con seed: profe `usr_demoteacher`, alumnos `usr_demostudent1`/`2`, asignatura `sub_demo` con código `PRG-4K7`). NUNCA uses Tiger Data.
+- Front: `API_PROXY=http://localhost:8012 npm run dev -- --port 5182 --strictPort`. Para todo lo que arranques al acabar.
+- Respeta el estilo del código (comentarios en castellano, nombres, densidad).
+
+## Al terminar
+1. `npm run lint`, `npm test` y `npm run build` sin errores (pega el final).
+2. Commit en `feat/home-unico` (castellano, estilo del repo, última línea `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`). **Sin push.**
+3. "Foto" para que el usuario valide: PNG a 1440×900 en `capturas-validacion/` de tu checkout (con su propio `.gitignore` con `*`, fuera del commit): home sin sesión; home del alumno con sus asignaturas y el formulario de código; código inválido; entrar con `PRG-4K7`; `/join/PRG-4K7` funcionando; home del profe; la cabecera con una sola entrada. Usa la herramienta de navegador/preview que tengas y cierra las pestañas.
+4. Informe final al usuario: ruta del checkout, rama, hash, archivos tocados y borrados, rutas absolutas de las capturas (muéstraselas) y decisiones (sobre todo qué ve el profe en `/`).

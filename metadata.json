@@ -1,0 +1,46 @@
+{
+  "cli_version": "0.13.5",
+  "checkpoint_id": "01M8K4WMYYX90T6NQHJSWTB88V",
+  "strategy": "manual-commit",
+  "branch": "feat/home-unico",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "README.md",
+    "src/components/SessionGate.tsx",
+    "src/main.tsx",
+    "src/pages/HomePage.tsx",
+    "src/pages/JoinPage.tsx",
+    "src/pages/homePage.css",
+    "src/pages/joinPage.css"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 76,
+    "cache_creation_tokens": 65294,
+    "cache_read_tokens": 2895492,
+    "output_tokens": 12737,
+    "api_call_count": 37
+  },
+  "redaction": {
+    "replacements": 9,
+    "layers": {
+      "betterleaks": 24,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 8,
+      "entropy": 0,
+      "key_context": 1,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
