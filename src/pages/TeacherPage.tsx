@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpen, Chart, Check, Copy, Link, Lock, Map as MapIcon, Pencil, Plus, Trash } from 'pixelarticons/react'
+import { createPortal } from 'react-dom'
+import { closestCenter, DndContext, DragOverlay, KeyboardSensor, PointerSensor, useDroppable, useSensor, useSensors } from '@dnd-kit/core'
+import type { Active, Announcements, DragEndEvent, DragOverEvent, Over } from '@dnd-kit/core'
+import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import { ArrowLeft, ArrowRight, BookOpen, Chart, Check, Copy, Link, Lock, Map as MapIcon, Move, Pencil, Plus, Trash } from 'pixelarticons/react'
 import { SessionGate } from '../components/SessionGate.tsx'
 import { sortedTopics, stationLabel } from '../game/worldRules.ts'
 import { logout, me } from '../services/session.ts'
@@ -186,16 +191,60 @@ function Rename({ value, label, disabled, onSave }: { value: string; label: stri
   </form>
 }
 
+// Reordenar arrastrando (dnd-kit): los temas se ordenan entre sí y los niveles dentro de su tema o hacia otro.
+// Un solo DndContext para todo; mientras se arrastra un tipo, las filas del otro no son destino. Cada fila se
+// coge por su asa (también con teclado: espacio, flechas y espacio). Un tema vacío ofrece su hueco como destino.
+type DragKind = 'topic' | 'level'
+type DragData = { kind: DragKind; title: string }
+const emptySlot = (topicId: string) => `vacia:${topicId}`
+const dragKind = (item: Active | Over) => (item.data.current as DragData | undefined)?.kind
+
+/** Tema y sitio (desde 0) de un nivel. */
+function findLevel(topics: TopicNode[], id: string) {
+  for (const [topicIndex, topic] of topics.entries()) {
+    const index = topic.artifacts.findIndex((artifact) => artifact.id === id)
+    if (index >= 0) return { topicIndex, index }
+  }
+  return null
+}
+
+// Al pasar un nivel por encima de otro tema se cambia ya de lista, para que se vea dónde caerá; dentro de su
+// propio tema basta con el desplazamiento que pinta dnd-kit.
+function moveAcross(topics: TopicNode[], activeId: string, over: Over, below: boolean) {
+  const from = findLevel(topics, activeId)
+  const overLevel = findLevel(topics, String(over.id))
+  const to = overLevel ? { topicIndex: overLevel.topicIndex, index: overLevel.index + (below ? 1 : 0) }
+    : { topicIndex: topics.findIndex((topic) => emptySlot(topic.id) === over.id), index: 0 }
+  if (!from || to.topicIndex < 0 || to.topicIndex === from.topicIndex) return topics
+  const artifact = topics[from.topicIndex].artifacts[from.index]
+  return topics.map((topic, t) => t === from.topicIndex ? { ...topic, artifacts: topic.artifacts.filter(({ id }) => id !== activeId) }
+    : t === to.topicIndex ? { ...topic, artifacts: topic.artifacts.toSpliced(to.index, 0, artifact) } : topic)
+}
+
+const dragInstructions = {
+  draggable: 'Para mover un tema o un nivel, pulsa espacio o intro sobre su asa. Después usa las flechas arriba y abajo '
+    + 'para llevarlo a su nuevo sitio, espacio o intro para soltarlo y escape para cancelar.',
+}
+
 function SubjectEditor({ user, onLogout, subjectId, navigate }: { user: User; onLogout: () => void; subjectId: string; navigate: Navigate }) {
   const [tree, setTree] = useState<SubjectTree | null | 'loading' | 'forbidden'>('loading')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  // Orden provisional mientras se arrastra y hasta que el back confirma; null: el del árbol.
+  const [draft, setDraft] = useState<TopicNode[] | null>(null)
+  const [dragging, setDragging] = useState<Active | null>(null)
   const alive = useRef(true)
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  )
 
   async function reload() {
     try {
       const found = await getSubjectById(subjectId)
-      if (alive.current) setTree(found)
+      if (!alive.current) return
+      setTree(found)
+      setDraft(null)
     } catch (error) {
       if (!alive.current) return
       if (error instanceof ApiError && error.status === 403) setTree('forbidden')
@@ -232,8 +281,71 @@ function SubjectEditor({ user, onLogout, subjectId, navigate }: { user: User; on
     <a className="profe-button" href="/profe"><ArrowLeft aria-hidden="true" /> Mis asignaturas</a>
   </main>
 
-  const topics = sortedTopics(tree)
+  const saved = sortedTopics(tree)
+  const topics = draft ?? saved
   const levelCount = topics.reduce((count, { artifacts }) => count + artifacts.length, 0)
+  const draggingKind = dragging ? dragKind(dragging) : undefined
+
+  // Optimista: la lista ya está en su sitio nuevo; si el back no lo acepta, vuelve el orden guardado.
+  function persist(next: TopicNode[], action: () => Promise<unknown>) {
+    setDraft(next)
+    void run(() => action().catch((error: unknown) => {
+      setDraft(null)
+      throw error
+    }))
+  }
+
+  function dragOver({ active, over }: DragOverEvent) {
+    if (!over || dragKind(active) !== 'level') return
+    const translated = active.rect.current.translated
+    const below = Boolean(translated && translated.top + translated.height / 2 > over.rect.top + over.rect.height / 2)
+    setDraft((current) => current && moveAcross(current, String(active.id), over, below))
+  }
+
+  function dragEnd({ active, over }: DragEndEvent) {
+    setDragging(null)
+    const id = String(active.id)
+    if (!over) return setDraft(null)
+    if (dragKind(active) === 'topic') {
+      const from = topics.findIndex((topic) => topic.id === id)
+      const to = topics.findIndex((topic) => topic.id === over.id)
+      if (from === to || to < 0) return setDraft(null)
+      return persist(arrayMove(topics, from, to), () => updateTopic(id, { position: to + 1 }))
+    }
+    const found = findLevel(topics, id)
+    const before = findLevel(saved, id)
+    if (!found || !before) return setDraft(null)
+    const overLevel = findLevel(topics, String(over.id))
+    const index = overLevel?.topicIndex === found.topicIndex ? overLevel.index : found.index
+    const topic = topics[found.topicIndex]
+    const next = topics.map((other, t) => t === found.topicIndex ? { ...other, artifacts: arrayMove(other.artifacts, found.index, index) } : other)
+    const sameTopic = topic.id === saved[before.topicIndex].id
+    if (sameTopic && index === before.index) return setDraft(null)
+    persist(next, () => updateArtifact(id, sameTopic ? { position: index + 1 } : { topic_id: topic.id, position: index + 1 }))
+  }
+
+  // Anuncios para lector de pantalla: qué se lleva y dónde quedaría.
+  function what(active: Active) {
+    const data = active.data.current as DragData | undefined
+    return `${data?.kind === 'topic' ? 'el tema' : 'el nivel'} «${data?.title ?? ''}»`
+  }
+  function where(over: Over) {
+    const emptyTopic = topics.findIndex((topic) => emptySlot(topic.id) === over.id)
+    if (emptyTopic >= 0) return `en el tema ${emptyTopic + 1}, que no tiene niveles`
+    const topicIndex = topics.findIndex((topic) => topic.id === over.id)
+    if (topicIndex >= 0) return `en el lugar ${topicIndex + 1} de ${topics.length}`
+    const level = findLevel(topics, String(over.id))
+    return level ? `en el nivel ${level.index + 1} del tema ${level.topicIndex + 1}` : 'fuera de la lista'
+  }
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => `Has cogido ${what(active)}.`,
+    onDragOver: ({ active, over }) => over ? `Llevas ${what(active)} ${where(over)}.` : `Llevas ${what(active)} fuera de la lista.`,
+    onDragEnd: ({ active, over }) => over ? `Has soltado ${what(active)} ${where(over)}.` : `Has soltado ${what(active)} fuera de la lista: se queda donde estaba.`,
+    onDragCancel: ({ active }) => `Cancelado: ${what(active)} se queda donde estaba.`,
+  }
+
+  const draggedTopic = draggingKind === 'topic' ? topics.findIndex(({ id }) => id === dragging?.id) : -1
+  const draggedLevel = draggingKind === 'level' && dragging ? findLevel(topics, String(dragging.id)) : null
   return <main className="page profe-page" aria-busy={busy}>
     <TopBar user={user} onLogout={onLogout}><a className="profe-back" href="/profe"><ArrowLeft aria-hidden="true" /> Mis asignaturas</a></TopBar>
     <SubjectHeader tree={tree} topicCount={topics.length} levelCount={levelCount} busy={busy}
@@ -250,8 +362,32 @@ function SubjectEditor({ user, onLogout, subjectId, navigate }: { user: User; on
       <div className="profe-section-head">
         <h2 id="profe-topics-title">Temas <small>en el orden en que los verán tus alumnos; cada tema es una isla del mapa</small></h2>
       </div>
-      {topics.map((topic, index) => <TopicCard key={topic.id} topic={topic} index={index} topics={topics} busy={busy} run={run}
-        subjectId={tree.id} onError={setNotice} />)}
+      <DndContext sensors={sensors} collisionDetection={closestCenter} accessibility={{ announcements, screenReaderInstructions: dragInstructions }}
+        onDragStart={({ active }) => { setDragging(active); setDraft(saved) }} onDragOver={dragOver} onDragEnd={dragEnd}
+        onDragCancel={() => { setDragging(null); setDraft(null) }}>
+        <SortableContext items={topics.map(({ id }) => id)} strategy={verticalListSortingStrategy}>
+          {topics.map((topic, index) => <TopicCard key={topic.id} topic={topic} index={index} topics={topics} busy={busy} run={run}
+            subjectId={tree.id} onError={setNotice} draggingKind={draggingKind} />)}
+        </SortableContext>
+        {/* La copia que sigue al puntero va en <body>: dentro de la página la descolocaría el transform de algún padre. */}
+        {createPortal(<DragOverlay>
+          {draggedTopic >= 0 && <div className="profe-topic profe-drag-overlay" style={{ height: 'auto' }}>
+            <header className="profe-topic-head">
+              <span className="profe-grip"><Move aria-hidden="true" /></span>
+              <span className="profe-island-number">TEMA {String(draggedTopic + 1).padStart(2, '0')}</span>
+              <div className="profe-topic-title"><h3>{topics[draggedTopic].title}</h3>
+                <p>{topics[draggedTopic].artifacts.length} {topics[draggedTopic].artifacts.length === 1 ? 'nivel' : 'niveles'}</p></div>
+            </header>
+          </div>}
+          {draggedLevel && <div className="profe-level profe-drag-overlay" style={{ height: 'auto' }}>
+            <div className="profe-level-row">
+              <span className="profe-grip"><Move aria-hidden="true" /></span>
+              <span className="profe-level-label">{stationLabel(draggedLevel.topicIndex, draggedLevel.index)}</span>
+              <div className="profe-level-title"><strong>{topics[draggedLevel.topicIndex].artifacts[draggedLevel.index].title}</strong></div>
+            </div>
+          </div>}
+        </DragOverlay>, document.body)}
+      </DndContext>
       {!topics.length && <p className="profe-empty">Esta asignatura todavía no tiene temas: crea el primero para empezar.</p>}
       <NewTopic busy={busy} onCreate={(title, description) => void run(() => createTopic(tree.id, title, description))} />
     </section>
@@ -334,47 +470,70 @@ function NewTopic({ busy, onCreate }: { busy: boolean; onCreate: (title: string,
   </form>
 }
 
-function TopicCard({ topic, index, topics, busy, run, subjectId, onError }: {
+/** Asa para coger la fila: con el ratón se arrastra y con el teclado se coge con espacio o intro. */
+function Grip({ label, sortable }: { label: string; sortable: ReturnType<typeof useSortable> }) {
+  return <button type="button" className="profe-grip" ref={sortable.setActivatorNodeRef} title={label} aria-label={label}
+    {...sortable.attributes} {...sortable.listeners}><Move aria-hidden="true" /></button>
+}
+
+const sortableStyle = ({ transform, transition }: ReturnType<typeof useSortable>) => ({ transform: CSS.Translate.toString(transform), transition })
+
+// Hueco de un tema sin niveles: también es destino al arrastrar un nivel.
+function EmptyLevels({ topicId, draggingKind }: { topicId: string; draggingKind?: DragKind }) {
+  const { setNodeRef, isOver } = useDroppable({ id: emptySlot(topicId), disabled: draggingKind !== 'level' })
+  return <li ref={setNodeRef} className={`profe-empty${draggingKind === 'level' ? ' profe-drop' : ''}${isOver ? ' over' : ''}`}>
+    {draggingKind === 'level' ? 'Suelta aquí para llevar el nivel a este tema.' : 'Este tema todavía no tiene niveles.'}</li>
+}
+
+function TopicCard({ topic, index, topics, busy, run, subjectId, onError, draggingKind }: {
   topic: TopicNode; index: number; topics: TopicNode[]; busy: boolean; run: (action: () => Promise<unknown>) => Promise<void>
-  subjectId: string; onError: (message: string) => void
+  subjectId: string; onError: (message: string) => void; draggingKind?: DragKind
 }) {
+  const sortable = useSortable({
+    id: topic.id, data: { kind: 'topic', title: topic.title } satisfies DragData,
+    disabled: { draggable: busy, droppable: draggingKind === 'level' }, attributes: { roleDescription: 'tema que se puede mover' },
+  })
   const number = String(index + 1).padStart(2, '0')
-  return <article className="profe-topic" aria-labelledby={`topic-${topic.id}`}>
+  return <article ref={sortable.setNodeRef} style={sortableStyle(sortable)} className={`profe-topic${sortable.isDragging ? ' dragging' : ''}`}
+    aria-labelledby={`topic-${topic.id}`}>
     <header className="profe-topic-head">
+      <Grip label={`Mover el tema «${topic.title}»`} sortable={sortable} />
       <span className="profe-island-number">TEMA {number}</span>
       <div className="profe-topic-title">
         <h3 id={`topic-${topic.id}`}>{topic.title}</h3>
         {topic.description && <p>{topic.description}</p>}
       </div>
       <div className="profe-actions">
-        <button type="button" className="profe-icon" title="Subir el tema" aria-label="Subir el tema" disabled={busy || index === 0}
-          onClick={() => void run(() => updateTopic(topic.id, { position: topic.position - 1 }))}><ArrowUp aria-hidden="true" /></button>
-        <button type="button" className="profe-icon" title="Bajar el tema" aria-label="Bajar el tema" disabled={busy || index === topics.length - 1}
-          onClick={() => void run(() => updateTopic(topic.id, { position: topic.position + 1 }))}><ArrowDown aria-hidden="true" /></button>
         <Rename value={topic.title} label="Renombrar el tema" disabled={busy} onSave={(title) => void run(() => updateTopic(topic.id, { title }))} />
         <ConfirmDelete label="Borrar el tema" disabled={busy}
           question={topic.artifacts.length ? `¿Borrar el tema y sus ${topic.artifacts.length} ${topic.artifacts.length === 1 ? 'nivel' : 'niveles'}?` : '¿Borrar el tema?'}
           onConfirm={() => void run(() => deleteTopic(topic.id))} />
       </div>
     </header>
-    <ol className="profe-levels">
-      {topic.artifacts.map((artifact, artifactIndex) => <LevelRow key={artifact.id} artifact={artifact} label={stationLabel(index, artifactIndex)}
-        topic={topic} topics={topics} first={artifactIndex === 0} last={artifactIndex === topic.artifacts.length - 1} busy={busy} run={run}
-        subjectId={subjectId} />)}
-      {!topic.artifacts.length && <li className="profe-empty">Este tema todavía no tiene niveles.</li>}
-    </ol>
+    <SortableContext id={topic.id} items={topic.artifacts.map(({ id }) => id)} strategy={verticalListSortingStrategy}>
+      <ol className="profe-levels">
+        {topic.artifacts.map((artifact, artifactIndex) => <LevelRow key={artifact.id} artifact={artifact} label={stationLabel(index, artifactIndex)}
+          topic={topic} topics={topics} busy={busy} run={run} subjectId={subjectId} draggingKind={draggingKind} />)}
+        {!topic.artifacts.length && <EmptyLevels topicId={topic.id} draggingKind={draggingKind} />}
+      </ol>
+    </SortableContext>
     <NewLevel busy={busy} onError={onError} onCreate={(body) => run(() => createArtifact(topic.id, body))} />
   </article>
 }
 
-function LevelRow({ artifact, label, topic, topics, first, last, busy, run, subjectId }: {
-  artifact: ArtifactNode; label: string; topic: TopicNode; topics: TopicNode[]; first: boolean; last: boolean; busy: boolean
-  run: (action: () => Promise<unknown>) => Promise<void>; subjectId: string
+function LevelRow({ artifact, label, topic, topics, busy, run, subjectId, draggingKind }: {
+  artifact: ArtifactNode; label: string; topic: TopicNode; topics: TopicNode[]; busy: boolean
+  run: (action: () => Promise<unknown>) => Promise<void>; subjectId: string; draggingKind?: DragKind
 }) {
+  const sortable = useSortable({
+    id: artifact.id, data: { kind: 'level', title: artifact.title } satisfies DragData,
+    disabled: { draggable: busy, droppable: draggingKind === 'topic' }, attributes: { roleDescription: 'nivel que se puede mover' },
+  })
   const [editingPrerequisites, setEditingPrerequisites] = useState(false)
   const labels = new Map(topics.flatMap((other, t) => other.artifacts.map((level, a) => [level.id, { label: stationLabel(t, a), title: level.title }])))
-  return <li className="profe-level">
+  return <li ref={sortable.setNodeRef} style={sortableStyle(sortable)} className={`profe-level${sortable.isDragging ? ' dragging' : ''}`}>
     <div className="profe-level-row">
+      <Grip label={`Mover el nivel «${artifact.title}»`} sortable={sortable} />
       <span className="profe-level-label">{label}</span>
       <div className="profe-level-title">
         <strong>{artifact.title}</strong>
@@ -385,10 +544,6 @@ function LevelRow({ artifact, label, topic, topics, first, last, busy, run, subj
         </span>
       </div>
       <div className="profe-actions">
-        <button type="button" className="profe-icon" title="Subir el nivel" aria-label="Subir el nivel" disabled={busy || first}
-          onClick={() => void run(() => updateArtifact(artifact.id, { position: artifact.position - 1 }))}><ArrowUp aria-hidden="true" /></button>
-        <button type="button" className="profe-icon" title="Bajar el nivel" aria-label="Bajar el nivel" disabled={busy || last}
-          onClick={() => void run(() => updateArtifact(artifact.id, { position: artifact.position + 1 }))}><ArrowDown aria-hidden="true" /></button>
         {topics.length > 1 && <select className="profe-move" aria-label="Mover a otro tema" value="" disabled={busy}
           onChange={(event) => { if (event.target.value) void run(() => updateArtifact(artifact.id, { topic_id: event.target.value })) }}>
           <option value="">Mover a…</option>
