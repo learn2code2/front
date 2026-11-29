@@ -82,10 +82,53 @@ async function audioDelBack(texto) {
     return r.ok ? await r.blob() : null;
   } catch { return null; }
 }
-/** ¿Hay audio para este texto? Con firma, solo cuenta si se generó con esa misma voz. */
+// Qué textos tiene ya el back (solo el profe puede preguntarlo). Las consultas de un mismo
+// momento se juntan en una sola petición: los paneles preguntan por decenas de textos a la vez.
+let lote = null;
+function enElBack(clave) {
+  if (!lote) {
+    const este = { claves: new Set() };
+    este.promesa = new Promise((ok) => setTimeout(async () => {
+      if (lote === este) lote = null;
+      try {
+        const r = await fetch('/api/ai/speech/status', {
+          method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids: [...este.claves] }),
+        });
+        ok(r.ok ? await r.json() : null);
+      } catch { ok(null); }
+    }, 0));
+    lote = este;
+  }
+  lote.claves.add(clave);
+  return lote.promesa.then((estado) => (estado ? estado[clave] ?? false : null));
+}
+
+/**
+ * ¿Lo oirán los alumnos? Solo si el audio está en el back (con firma, con esa misma voz).
+ * Si no se puede preguntar al back, se mira el navegador.
+ */
 export async function tieneAudio(texto, firma = null) {
+  const enBack = await enElBack(await hash(textoNarrable(texto)));
+  if (enBack === null) {
+    const r = await registro(texto);
+    return !!r && (firma == null || r.firma === firma);
+  }
+  return !!enBack && (firma == null || `${enBack.voice_id}|${enBack.model_id}` === firma);
+}
+
+/** Sube al back un audio que este navegador ya tenía (generado antes), sin volver a pagarlo. */
+async function subirDelNavegador(texto, firma) {
   const r = await registro(texto);
-  return !!r && (firma == null || r.firma === firma);
+  const [voz, modelo] = (r?.firma ?? '').split('|');
+  if (!r?.blob || r.firma !== firma || !voz || !modelo) return false;
+  const q = new URLSearchParams({ voice_id: voz, model_id: modelo });
+  try {
+    const subida = await fetch(`/api/ai/speech/${await hash(textoNarrable(texto))}?${q}`, {
+      method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'audio/mpeg' }, body: r.blob,
+    });
+    return subida.ok;
+  } catch { return false; }
 }
 export async function guardarAudio(texto, blob, firma = '') {
   const k = await claveDe(texto);
@@ -138,8 +181,9 @@ export async function generarVarios(fragmentos, { config = leerConfigVoz(), firm
   // Un mismo texto puede repetirse (p. ej. en dos artifacts): se genera una vez.
   const unicos = [...new Map(fragmentos.map((f) => [textoNarrable(f.texto), f])).values()];
   const pendientes = [];
-  for (const f of unicos) if (!(await tieneAudio(f.texto, firma))) pendientes.push(f);
-  const res = { nuevos: 0, yaEstaban: unicos.length - pendientes.length, errores: [] };
+  const listos = await Promise.all(unicos.map((f) => tieneAudio(f.texto, firma)));
+  unicos.forEach((f, i) => { if (!listos[i]) pendientes.push(f); });
+  const res = { nuevos: 0, subidos: 0, yaEstaban: unicos.length - pendientes.length, errores: [] };
   let hechos = res.yaEstaban;
   let siguiente = 0;
   let parar = false;
@@ -148,8 +192,8 @@ export async function generarVarios(fragmentos, { config = leerConfigVoz(), firm
     while (!parar && siguiente < pendientes.length) {
       const f = pendientes[siguiente++];
       try {
-        await generarConElevenLabs(f.texto, config, firma);
-        res.nuevos++;
+        if (await subirDelNavegador(f.texto, firma)) res.subidos++;
+        else { await generarConElevenLabs(f.texto, config, firma); res.nuevos++; }
       } catch (error) {
         res.errores.push({ fragmento: f, error: error.message });
         // Sin conexión o sin clave no tiene sentido seguir intentándolo.
@@ -166,6 +210,15 @@ export async function generarVarios(fragmentos, { config = leerConfigVoz(), firm
 // ---------- reproducir ----------
 let actual = null; // { parar }
 
+// Chrome en Linux suele no tener voces: entonces speechSynthesis «habla» sin que suene nada.
+// Las voces se cargan solas al rato, así que se espera un momento a que lleguen.
+async function vocesDelNavegador() {
+  if (!('speechSynthesis' in window)) return false;
+  if (speechSynthesis.getVoices().length) return true;
+  await new Promise((ok) => { speechSynthesis.addEventListener('voiceschanged', ok, { once: true }); setTimeout(ok, 800); });
+  return speechSynthesis.getVoices().length > 0;
+}
+
 export function parar() { actual?.parar(); actual = null; }
 
 /**
@@ -179,6 +232,7 @@ export async function reproducir(texto, { alEmpezar } = {}) {
   const yo = {};
   actual = yo;
   const blob = (await leerAudio(texto).catch(() => null)) ?? await audioDelBack(texto);
+  const hayVoces = !blob && await vocesDelNavegador();
   if (actual !== yo) return; // otro reproducir() mientras buscábamos
   return new Promise((ok) => {
     if (blob) {
@@ -188,7 +242,7 @@ export async function reproducir(texto, { alEmpezar } = {}) {
       yo.parar = () => { a.pause(); fin(); };
       a.onended = fin; a.onerror = fin;
       a.play().then(() => alEmpezar?.('elevenlabs'), fin);
-    } else if ('speechSynthesis' in window) {
+    } else if ('speechSynthesis' in window && hayVoces) {
       const u = new SpeechSynthesisUtterance(texto);
       u.lang = 'es-ES';
       const voz = speechSynthesis.getVoices().find((v) => v.lang?.startsWith('es'));
