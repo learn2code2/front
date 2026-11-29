@@ -1,0 +1,38 @@
+Eres el agente N. Trabajas SOLO en tu propio git worktree (este checkout, rama `feat/title-screen`, creada desde `refactorlogin` del front de Learn2Code: React 19 + Vite 8 + TypeScript). `refactorlogin` es `main` + cuatro cambios recientes ya integrados: el profe ya no ve el control del avatar «Explorador»; «Inicio» y «Unirse» se fusionaron en un solo home en `/` (`src/pages/HomePage.tsx`, `/join` y `/join/:code` redirigen ahí); textos más educativos (vocabulario: asignatura/clase, tema, nivel; el mapa de islas es solo la metáfora visual); y reordenar temas arrastrando en `TeacherPage`.
+
+## Regla principal del usuario
+«Tienes que ser congruente con los cambios: lo que hagas tiene que tener sentido con el repositorio en su estado actual, y si hay cosas de este prompt que rompen código o estructura, no las añadas.» Antes de nada lee: `src/main.tsx`, `src/pages/HomePage.tsx`, `src/pages/homePage.css`, `src/components/SessionGate.tsx`, `src/services/session.ts`, `src/components/OverworldCanvas.tsx`, `src/pages/DynamicMap.tsx`, `src/game/worldLayout.ts`, `src/game/overworldArt.ts`, `src/game/mapViewport.ts`, `src/game/avatar*.ts`, `src/game/cartridgeSound.ts`, `src/services/worldMocks.ts`, `src/style.css` y `README.md`. En el informe, lista qué partes del prompt has adaptado o descartado y por qué.
+
+## Encargo (prompt del usuario, con las adaptaciones ya decididas)
+Rediseñar la pantalla de acceso **sin sesión** (hoy: el login de `SessionGate` dentro del home, sobre fondo beige con la cabecera del sitio) como una **pantalla de título de videojuego indie, a pantalla completa (100vw × 100vh, sin scroll)**, al nivel del mapa del juego.
+
+1. **Fondo vivo**: el archipiélago pixel art a pantalla completa, con el mar animado y el velero, a escala entera (`image-rendering: pixelated`), sin HUD, sin puestos clicables y sin capturar teclado. `OverworldCanvas` hoy NO tiene modo ambiental: si lo necesitas, añade una prop opcional (p. ej. `ambient`) sin cambiar el comportamiento de `DynamicMap`, o crea un componente de fondo que reutilice el arte, la escena y el viewport existentes. Usa una asignatura fija de decoración definida en el código (por ejemplo el árbol de un mock de `worldMocks.ts` o uno pequeño propio), sin llamar al back. Con `prefers-reduced-motion` el fondo queda estático; pausa el `requestAnimationFrame` cuando la pestaña esté oculta (`document.hidden`). Viñeta sutil con `radial-gradient` en `#14262C` para que la tarjeta destaque sin tapar las islas.
+2. **Cabecera flotante mínima** solo en esta pantalla sin sesión: quita aquí la barra superior del sitio. Arriba a la izquierda, una pastilla con el logo `[2] Learn2Code` (papel `#E7E6DC`, borde `2px solid #14262C`, sombra dura `4px 4px 0 #14262C`). Arriba a la derecha, el botón «Tengo un código» y el interruptor de sonido de `cartridgeSound` si encaja. «Tengo un código» debe reutilizar el flujo actual del `join_code`: unirse exige sesión de alumno, así que guarda o pide el código y, tras iniciar sesión como alumno, entra con él (como ya hace `/join/:code` → home con el código). No inventes un flujo nuevo en el back.
+3. **Tarjeta central de acceso**, centrada en vertical y horizontal, ancho máximo 460px, estética de cartucho (borde `2px solid #14262C`, sombra dura `6px 6px 0 #14262C`, sin sombras difusas):
+   - Bloque superior de papel `#E7E6DC`: kicker `LEARN2CODE` y un sprite pequeño del avatar pixel art con una animación idle sutil (reutiliza el arte del avatar; quieto con movimiento reducido). Título: usa el texto educativo actual, **«Entra a tu clase»** (no vuelvas a «Entra a tu archipiélago»), y un subtítulo breve de 1–2 líneas en el mismo tono. Tres chips informativos, pero **no uses «Memoria viva» ni «Retos PRIMM»**: eran del mundo fijo antiguo que ya no existe. Pon tres que describan la app real (por ejemplo «Teoría y práctica», «Un mapa por asignatura», «Tu profe te guía»; elige con el vocabulario actual).
+   - Bloque inferior en petróleo `#15323B`: acción principal **«Entrar con Auth0»**, a ancho completo, en lima `#D4EE7C` con texto `#14262C`, borde 2px, sombra dura `4px 4px 0 #0B191E` y `:active { transform: translate(2px, 2px) }` (quitando la sombra en ese estado). Debajo, un separador fino con la etiqueta `ACCESO RÁPIDO DEMO` y los tres accesos demo (`Profe demo`, `Alumno demo 1`, `Alumno demo 2`, o los nombres que ya use `session.ts`) en una fila compacta de 3 columnas con estilo secundario. Si el back tiene el login demo desactivado, que se vea como ahora (mensaje de error de `SessionGate`).
+   - Mantén la elección de rol para un usuario sin rol (hoy en `SessionGate`), con la misma estética.
+4. **Se queda igual**: cómo funcionan Auth0, los logins demo, la elección de rol, el home del alumno y del profe con sesión, `/join` y `/join/:code`, `afterLogin()`/`returning`, el iris y la cabecera del sitio en el resto de pantallas. El juego es solo para PC: no hace falta diseño móvil específico, pero que no haya scroll ni nada roto en una ventana pequeña.
+5. Reutiliza los tokens y estilos existentes (`style.css`, `homePage.css`) en vez de duplicarlos, quita el CSS que quede muerto y respeta el estilo del código (comentarios en castellano, nombres, densidad).
+
+## Entorno (todo en LOCAL)
+- Commit solo en tu rama, **sin push y sin merge**. No toques otros worktrees, ni `/home/amarualvina/ganadores/Front`, ni `/home/amarualvina/ganadores/wt/integracion-jklm`, ni el back.
+- NixOS: todo con `nix develop /home/amarualvina/ganadores -c <comando>` desde tu checkout. `npm ci` primero.
+- Back para desarrollar (no edites sus archivos ni ejecutes `uv sync`): ya hay uno en el puerto 8000 (el de `main` contra la Postgres local de docker con seed: profe `usr_demoteacher`, alumnos `usr_demostudent1`/`2`, asignatura `sub_demo` con código `PRG-4K7`). Úsalo; si no responde en `http://localhost:8000/health`, arráncalo desde `/home/amarualvina/ganadores/back` con `DATABASE_URL=REDACTED nix develop /home/amarualvina/ganadores -c uv run uvicorn app.main:app --port 8015` y apunta a ese. NUNCA uses Tiger Data.
+- Front: `API_PROXY=http://localhost:8000 npm run dev -- --port 5185 --strictPort`. Para lo que arranques al acabar (no pares el back del puerto 8000 ni el front del 5173, que no son tuyos).
+
+## Al terminar
+1. `npm run lint`, `npm test` y `npm run build` sin errores (pega el final).
+2. Commit en `feat/title-screen` (castellano, estilo del repo, última línea `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`). **Sin push.**
+3. "Foto" para que el usuario valide: PNG en `capturas-validacion/` de tu checkout (con su propio `.gitignore` con `*`, fuera del commit): la pantalla de título a 1440×900 y a 1920×1080; el botón principal pulsado (`:active`) si se puede captar; el flujo «Tengo un código» → login de alumno → entra con `PRG-4K7`; el error con el login demo desactivado si puedes simularlo; la elección de rol; y una pantalla ya con sesión (home del alumno y `/profe`) para demostrar que lo demás no cambia. Si puedes, un GIF o secuencia corta del fondo animado. Usa la herramienta de navegador/preview que tengas y cierra las pestañas.
+4. Informe final al usuario: ruta del checkout, rama, hash, archivos tocados, rutas absolutas de las capturas (muéstraselas) y la lista de partes del prompt adaptadas o descartadas con su motivo.
+
+---
+
+<task-notification>
+<task-id>by459xzyw</task-id>
+<tool-use-id>toolu_01Dpd6DTR4GNhPyZVaMeRtcF</tool-use-id>
+<output-file>/tmp/claude-1000/-home-amarualvina--t3-worktrees-Front-feat-title-screen-c2cdcc3fd1eb9bfc/848e6a41-11e1-43d4-8765-d5b463555c6d/tasks/by459xzyw.output</output-file>
+<status>completed</status>
+<summary>Background command "Install dependencies" completed (exit code 0)</summary>
+</task-notification>
