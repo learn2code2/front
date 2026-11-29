@@ -1,10 +1,10 @@
 // Pestaña «📊 Mi clase» del editor: cómo va la clase, qué propone la IA y el chat con cada alumno.
 //
-// - Datos: GET /api/ai/demo/class-results (clase simulada). Cuando exista la tabla `events`,
-//   GET /subjects/:id/results con la misma forma (back/docs/ACTIVITY_AND_CHAT.md).
+// - Datos: GET /api/subjects/:id/results, los alumnos matriculados de verdad y su progreso
+//   (back/docs/ACTIVITY_AND_CHAT.md). Cuando exista la tabla `events` traerá también fallos y errores.
 // - IA: POST /api/ai/class-summary (resumen) y /api/ai/feedback-draft (borrador para un alumno).
 //   La IA solo propone: el profe decide qué hace y qué envía.
-// - Chat: public/aula/chat.js (de momento en este navegador).
+// - Chat: public/aula/chat.js, guardado en el back.
 import { md } from '../schema/md.js';
 import * as chat from '../chat.js';
 
@@ -50,7 +50,7 @@ function hace(fecha) {
 async function pedir(url, cuerpo) {
   let r;
   try {
-    r = await fetch(url, cuerpo ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) } : undefined);
+    r = await fetch(url, { credentials: 'same-origin', ...(cuerpo ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) } : {}) });
   } catch {
     throw new Error('No hay conexión con el back. Arráncalo: cd back && uv run python -m uvicorn app.main:app --reload');
   }
@@ -62,7 +62,7 @@ async function pedir(url, cuerpo) {
 }
 
 /**
- * api: { h, crearRefuerzo(texto), abrirArtifact(id) }
+ * api: { h, subjectId, crearRefuerzo(texto), abrirArtifact(id) }
  * Devuelve { activar() } para cargar los datos la primera vez que se abre la pestaña.
  */
 export function montarClase(raiz, api) {
@@ -70,7 +70,8 @@ export function montarClase(raiz, api) {
   // Markdown limitado → elemento (la h() del editor no tiene atributo html).
   const mdEl = (texto, clase = '') => { const el = h('div', { class: clase }); el.innerHTML = md(texto); return el; };
   let resultados = null;
-  let resumen = (() => { try { return JSON.parse(localStorage.getItem(CLAVE_RESUMEN)); } catch { return null; } })();
+  const claveResumen = `${CLAVE_RESUMEN}:${api.subjectId}`;
+  let resumen = (() => { try { return JSON.parse(localStorage.getItem(claveResumen)); } catch { return null; } })();
   let filtro = 'revisar';
   let salaFiltro = null;
   let grupo = new Set(); // alumnos señalados por una acción de la IA
@@ -90,8 +91,12 @@ export function montarClase(raiz, api) {
     error = '';
     pintar();
     try {
-      resultados = await pedir('/api/ai/demo/class-results');
-      if (!alumnoSel) alumnoSel = resultados.students.find((s) => s.stuck_on.length)?.id ?? resultados.students[0]?.id;
+      if (!api.subjectId) throw new Error('Abre el editor desde el menú del profe para ver tu clase.');
+      resultados = await pedir(`/api/subjects/${encodeURIComponent(api.subjectId)}/results`);
+      if (!alumnoSel) {
+        const primero = resultados.students.find((s) => chat.noLeidos(s.id)) ?? resultados.students.find((s) => s.stuck_on.length) ?? resultados.students[0];
+        if (primero) abrirAlumno(primero.id);
+      }
     } catch (e) { error = e.message; }
     pintar();
   }
@@ -137,7 +142,7 @@ export function montarClase(raiz, api) {
   }
 
   function motivo(s) {
-    if (s.stuck_on.length) return `Atascado en ${s.stuck_on.map(sala).join(', ')} · ${s.wrong} fallos`;
+    if (s.stuck_on.length) return `Atascado en ${s.stuck_on.map(sala).join(', ')}`;
     if (s.status === 'inactive') return `Inactivo · última vez ${hace(s.last_activity)}`;
     const top = s.misconceptions[0];
     if (s.status === 'struggling' && top) return `${nombreError(top.id)} (${top.count} veces)`;
@@ -148,20 +153,20 @@ export function montarClase(raiz, api) {
     const FILTROS = [['revisar', 'A revisar'], ['todos', 'Todos'], ['struggling', 'Con dificultades'], ['inactive', 'Inactivos'], ['on_track', 'Al día']];
     const orden = { struggling: 0, inactive: 1, on_track: 2 };
     let lista = [...resultados.students];
-    if (filtro === 'revisar') lista = lista.filter((s) => s.status !== 'on_track' || grupo.has(s.id) || chat.noLeidos(s.id, 'profe'));
+    if (filtro === 'revisar') lista = lista.filter((s) => s.status !== 'on_track' || grupo.has(s.id) || chat.noLeidos(s.id));
     else if (filtro !== 'todos') lista = lista.filter((s) => s.status === filtro);
     if (salaFiltro) {
       // Atascados en esa sala o con alguno de los errores que aparecen en ella.
       const erroresSala = new Set(artifact(salaFiltro)?.misconceptions.map((m) => m.id));
       lista = lista.filter((s) => s.stuck_on.includes(salaFiltro) || s.misconceptions.some((m) => erroresSala.has(m.id)));
     }
-    lista.sort((a, b) => (grupo.has(b.id) - grupo.has(a.id)) || (orden[a.status] - orden[b.status]) || b.wrong - a.wrong);
+    lista.sort((a, b) => (chat.noLeidos(b.id) - chat.noLeidos(a.id)) || (grupo.has(b.id) - grupo.has(a.id)) || (orden[a.status] - orden[b.status]) || b.wrong - a.wrong);
     const sel = h('select', { onchange: (e) => { filtro = e.target.value; pintar(); } }, FILTROS.map(([v, t]) => h('option', { value: v, selected: v === filtro }, t)));
     return h('section', { class: 'clase-bloque alumnos' },
       h('h3', {}, '👩‍🎓 Alumnos', sel),
       salaFiltro ? h('p', { class: 'ayuda' }, `Sala ${sala(salaFiltro)}: ${artifact(salaFiltro)?.title}`) : null,
       lista.length ? h('ul', { class: 'lista-alumnos' }, lista.map((s) => {
-        const pendientes = chat.noLeidos(s.id, 'profe');
+        const pendientes = chat.noLeidos(s.id);
         return h('li', {
           class: `${alumnoSel === s.id ? 'sel' : ''} ${grupo.has(s.id) ? 'grupo' : ''}`,
           onclick: () => abrirAlumno(s.id),
@@ -170,7 +175,7 @@ export function montarClase(raiz, api) {
         h('span', { class: 'nombre' }, s.name),
         h('small', {}, motivo(s)),
         pendientes ? h('span', { class: 'no-leidos', title: 'Mensajes sin leer' }, `💬 ${pendientes}`) : null);
-      })) : h('p', { class: 'ayuda' }, 'Nadie en este filtro. 🎉'));
+      })) : h('p', { class: 'ayuda' }, resultados.students.length ? 'Nadie en este filtro. 🎉' : 'Todavía no hay alumnos. Pásales el código de clase para que se unan desde la portada.'));
   }
 
   // ---------- derecha: resumen de la IA y ficha del alumno ----------
@@ -180,7 +185,7 @@ export function montarClase(raiz, api) {
     try {
       const r = await pedir('/api/ai/class-summary', { results: resultados });
       resumen = { ...r, generado: new Date().toISOString() };
-      try { localStorage.setItem(CLAVE_RESUMEN, JSON.stringify(resumen)); } catch { /* */ }
+      try { localStorage.setItem(claveResumen, JSON.stringify(resumen)); } catch { /* */ }
     } catch (e) { error = e.message; }
     resumiendo = false; pintar();
   }
@@ -223,9 +228,10 @@ export function montarClase(raiz, api) {
 
   function abrirAlumno(id) {
     alumnoSel = id;
-    chat.marcarLeidos(id, 'profe');
     pintar();
-    requestAnimationFrame(() => { const hilo = raiz.querySelector('.hilo'); if (hilo) hilo.scrollTop = hilo.scrollHeight; });
+    chat.abrir(id).catch((e) => { error = e.message; pintar(); }).then(() => {
+      requestAnimationFrame(() => { const hilo = raiz.querySelector('.hilo'); if (hilo) hilo.scrollTop = hilo.scrollHeight; });
+    });
   }
 
   // Borrador en curso por alumno (no se pierde al cambiar de alumno).
@@ -249,9 +255,11 @@ export function montarClase(raiz, api) {
       } catch (e) { estado.textContent = `⚠ ${e.message}`; }
       redactar.disabled = false;
     } }, '✦ Redactar con IA');
-    const enviar = () => {
+    const enviar = async () => {
       if (!b.texto.trim()) return caja.focus();
-      chat.enviar(s.id, { autor: 'profe', texto: b.texto, nombre: s.name, origen: b.origen });
+      estado.textContent = 'Enviando…';
+      try { await chat.enviar(s.id, { texto: b.texto, origen: b.origen }); }
+      catch (e) { estado.textContent = `⚠ ${e.message}`; return; }
       borradores.delete(s.id);
       grupo.delete(s.id);
       pintar();
@@ -263,15 +271,15 @@ export function montarClase(raiz, api) {
       h('h3', {}, `${ESTADO[s.status].punto} ${s.name}`, h('span', { class: 'ayuda' }, ESTADO[s.status].texto)),
       h('div', { class: 'datos-alumno' },
         h('span', {}, h('b', {}, `${s.completed}/${resultados.artifacts.length}`), ' completados'),
-        h('span', {}, h('b', {}, `${s.wrong}/${s.attempts}`), ' fallos'),
-        h('span', {}, h('b', {}, s.hints), ' pistas'),
+        s.wrong ? h('span', {}, h('b', {}, `${s.wrong}/${s.attempts}`), ' fallos') : h('span', {}, h('b', {}, s.attempts), ' intentos'),
+        s.hints ? h('span', {}, h('b', {}, s.hints), ' pistas') : null,
         h('span', {}, 'última vez ', h('b', {}, hace(s.last_activity)))),
       s.stuck_on.length ? h('p', { class: 'atasco' }, `⚠ Atascado en ${s.stuck_on.map((id) => `${sala(id)} · ${artifact(id)?.title}`).join(', ')}`) : null,
       s.misconceptions.length ? h('div', { class: 'errores-alumno' }, s.misconceptions.slice(0, 3).map((m) => h('span', { class: 'chip-error', title: m.id }, `${nombreError(m.id)} ×${m.count}`))) : null,
-      h('div', { class: 'hilo' }, mensajes.length ? mensajes.map((m) => h('div', { class: `burbuja ${m.autor}` },
-        m.contexto ? h('small', { class: 'contexto' }, `📍 ${m.contexto.room_id ? `Sala ${m.contexto.room_id}` : m.contexto.titulo ?? artifact(m.contexto.artifact_id)?.title ?? 'Un nivel'}`) : null,
-        mdEl(m.texto),
-        h('small', { class: 'meta' }, `${m.autor === 'profe' ? (m.origen === 'ai_draft' ? 'Tú (con ayuda de la IA)' : 'Tú') : s.name.split(' ')[0]} · ${hace(m.fecha)}${m.autor === 'profe' ? (m.leidoPorAlumno ? ' · ✓✓ leído' : ' · ✓ enviado') : ''}`)))
+      h('div', { class: 'hilo' }, mensajes.length ? mensajes.map((m) => h('div', { class: `burbuja ${m.author === 'teacher' ? 'profe' : 'alumno'}` },
+        m.context ? h('small', { class: 'contexto' }, `📍 ${m.context.title ?? artifact(m.context.artifact_id)?.title ?? 'Sobre un nivel'}${artifact(m.context.artifact_id) ? ` · ${sala(m.context.artifact_id)}` : ''}`) : null,
+        mdEl(m.body),
+        h('small', { class: 'meta' }, `${m.author === 'teacher' ? (m.origin === 'ai_draft' ? 'Tú (con ayuda de la IA)' : 'Tú') : s.name.split(' ')[0]} · ${hace(m.created_at)}${m.author === 'teacher' ? (chat.leidoPorAlumno(s.id, m) ? ' · ✓✓ leído' : ' · ✓ enviado') : ''}`)))
         : h('p', { class: 'ayuda' }, 'Aún no os habéis escrito. El alumno verá tus mensajes en el mapa (📬).')),
       h('div', { class: 'redactor' }, caja,
         h('details', { class: 'nota-ia' }, h('summary', {}, 'Indicación para la IA'), nota),
@@ -287,7 +295,7 @@ export function montarClase(raiz, api) {
     }
     if (!resultados) { izquierda.replaceChildren(h('p', { class: 'ayuda' }, 'Cargando la clase…')); derecha.replaceChildren(); return; }
     izquierda.replaceChildren(
-      h('div', { class: 'aviso-demo' }, '🧪 Clase simulada mientras el juego no guarda los resultados reales.', h('button', { class: 'mini', onclick: cargar }, '↻')),
+      h('div', { class: 'aviso-demo' }, `${resultados.students.length} ${resultados.students.length === 1 ? 'alumno matriculado' : 'alumnos matriculados'} · progreso de ${hace(resultados.generated_at)}`, h('button', { class: 'mini', title: 'Actualizar', onclick: cargar }, '↻')),
       pintarMapa(), pintarAlumnos());
     derecha.replaceChildren(...[error ? h('p', { class: 'aviso-back' }, `⚠ ${error}`) : null, pintarResumen(), pintarAlumno()].filter(Boolean));
   }
@@ -303,7 +311,6 @@ export function montarClase(raiz, api) {
       if (hilo && nuevo) { hilo.replaceWith(nuevo); nuevo.scrollTop = nuevo.scrollHeight; }
       return;
     }
-    if (alumnoSel) chat.marcarLeidos(alumnoSel, 'profe');
     pintar();
   });
 

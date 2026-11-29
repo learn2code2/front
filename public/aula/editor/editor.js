@@ -1035,6 +1035,7 @@ ia = montarChat($('#chat'), {
 // ---------- pestañas: ✏️ Contenido · 📊 Mi clase ----------
 const clase = montarClase($('#clase'), {
   h,
+  subjectId: asig ? subjectId : null,
   crearRefuerzo: (texto) => { cambiarPestana('contenido'); ia.escribir(texto); },
   abrirArtifact: (id) => { cambiarPestana('contenido'); if (id && buscarArt(id).art) seleccionarArt(id); },
 });
@@ -1051,11 +1052,12 @@ $('#tab-contenido').onclick = () => cambiarPestana('contenido');
 $('#tab-clase').onclick = () => cambiarPestana('clase');
 // Mensajes de alumnos sin leer: aviso en la pestaña aunque estés editando contenido.
 function avisoMensajes() {
-  const n = mensajesChat.conversaciones().reduce((t, c) => t + mensajesChat.noLeidos(c.alumnoId, 'profe'), 0);
+  const n = mensajesChat.totalNoLeidos();
   $('#tab-clase-aviso').hidden = !n;
   $('#tab-clase-aviso').textContent = n;
 }
 mensajesChat.alCambiar(avisoMensajes);
+if (asig) mensajesChat.iniciar(subjectId);
 avisoMensajes();
 
 refrescar();

@@ -1,88 +1,97 @@
-// Chat entre el profe y cada alumno. Lo comparten el editor (pestaña «Mi clase») y el juego (📬).
-//
-// Mientras no existan las tablas `conversations` y `messages` (back/docs/ACTIVITY_AND_CHAT.md),
-// se guarda en el localStorage de este navegador: sirve para la demo en un mismo ordenador.
-// Las funciones tienen la forma de las rutas del contrato, así que el día de mañana solo cambia
-// lo de dentro (GET/POST /conversations…), no quien las usa.
+// Chat del profe con cada alumno de la asignatura (pestaña «Mi clase» del editor), en el back:
+// GET/POST /subjects/:s/students/:alumno/messages, …/read y GET /subjects/:s/conversations.
+// Consulta cada 5 s la bandeja (no leídos) y el hilo abierto; avisa a quien escuche si algo cambia.
 
-const CLAVE = 'aula:v1:chat';
-const CLAVE_ALUMNO_DEMO = 'aula:v1:alumno-demo';
-const canal = 'BroadcastChannel' in globalThis ? new BroadcastChannel('aula-chat') : null;
+const CADA_MS = 5000;
 const oyentes = new Set();
+let asignatura = null;
+let bandeja = new Map(); // alumnoId → { unread_by_teacher, last_message_at, student_name }
+const hilos = new Map(); // alumnoId → { messages, unread_by_student }
+let abierto = null;
+let huella = '';
+let temporizador = null;
 
-function leer() {
-  try { return JSON.parse(localStorage.getItem(CLAVE)) ?? {}; } catch { return {}; }
+async function api(ruta, metodo = 'GET', cuerpo) {
+  let r;
+  try {
+    r = await fetch(`/api${ruta}`, {
+      method: metodo, credentials: 'same-origin',
+      headers: cuerpo === undefined ? undefined : { 'content-type': 'application/json' },
+      body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
+    });
+  } catch { throw new Error('No hay conexión con el servidor.'); }
+  if (!r.ok) {
+    const d = await r.json().then((x) => x.detail, () => null);
+    throw new Error(typeof d === 'string' ? d : `El servidor respondió ${r.status}.`);
+  }
+  return r.status === 204 ? null : r.json();
 }
-function guardar(datos) {
-  try { localStorage.setItem(CLAVE, JSON.stringify(datos)); } catch { /* sin almacenamiento */ }
-  avisar();
-}
+const ruta = (alumnoId, que = 'messages') => `/subjects/${encodeURIComponent(asignatura)}/students/${encodeURIComponent(alumnoId)}/${que}`;
+
 function avisar() {
-  canal?.postMessage('cambio');
+  const nueva = JSON.stringify([...bandeja.entries(), ...hilos.entries()]);
+  if (nueva === huella) return;
+  huella = nueva;
   oyentes.forEach((fn) => fn());
 }
-canal?.addEventListener('message', () => oyentes.forEach((fn) => fn()));
-addEventListener('storage', (e) => { if (e.key === CLAVE) oyentes.forEach((fn) => fn()); });
 
-/** Avisa cuando cambia cualquier conversación (en esta pestaña, en otra o en otro iframe). */
+async function cargarHilo(alumnoId) {
+  const h = await api(ruta(alumnoId));
+  hilos.set(alumnoId, { messages: h.messages, unread_by_student: h.unread_by_student });
+  if (h.unread_by_teacher && alumnoId === abierto) {
+    await api(ruta(alumnoId, 'read'), 'POST');
+    const b = bandeja.get(alumnoId);
+    if (b) b.unread_by_teacher = 0;
+  }
+}
+
+async function refrescar() {
+  if (!asignatura) return;
+  try {
+    const lista = await api(`/subjects/${encodeURIComponent(asignatura)}/conversations`);
+    bandeja = new Map(lista.map((c) => [c.student_id, c]));
+    if (abierto) await cargarHilo(abierto);
+    avisar();
+  } catch { /* se reintenta en la siguiente vuelta */ }
+}
+
+/** Empieza a consultar el chat de la asignatura (una vez por página). */
+export function iniciar(subjectId) {
+  if (asignatura === subjectId) return;
+  asignatura = subjectId;
+  clearInterval(temporizador);
+  temporizador = setInterval(refrescar, CADA_MS);
+  void refrescar();
+}
+
+/** Avisa cuando llega o se envía algún mensaje. */
 export function alCambiar(fn) {
   oyentes.add(fn);
   return () => oyentes.delete(fn);
 }
 
-const uid = () => `msg_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-
-/** Todas las conversaciones: [{ alumnoId, nombre, mensajes, ultimo }] (las más recientes primero). */
-export function conversaciones() {
-  return Object.entries(leer())
-    .map(([alumnoId, c]) => ({ alumnoId, nombre: c.nombre, mensajes: c.mensajes ?? [], ultimo: c.mensajes?.at(-1)?.fecha ?? null }))
-    .sort((a, b) => String(b.ultimo).localeCompare(String(a.ultimo)));
+export const noLeidos = (alumnoId) => bandeja.get(alumnoId)?.unread_by_teacher ?? 0;
+export const totalNoLeidos = () => [...bandeja.values()].reduce((n, c) => n + c.unread_by_teacher, 0);
+/** Mensajes ya cargados del alumno: { id, author: 'teacher'|'student', origin, body, context, created_at }. */
+export const mensajes = (alumnoId) => hilos.get(alumnoId)?.messages ?? [];
+/** ¿El alumno ya ha leído este mensaje del profe? (los últimos unread_by_student están sin leer) */
+export function leidoPorAlumno(alumnoId, mensaje) {
+  const h = hilos.get(alumnoId);
+  if (!h) return false;
+  const delProfe = h.messages.filter((m) => m.author === 'teacher');
+  return delProfe.indexOf(mensaje) < delProfe.length - h.unread_by_student;
 }
 
-export function mensajes(alumnoId) {
-  return leer()[alumnoId]?.mensajes ?? [];
+/** Abre el hilo del alumno: lo carga y lo marca como leído. */
+export async function abrir(alumnoId) {
+  abierto = alumnoId;
+  await cargarHilo(alumnoId);
+  avisar();
 }
 
-/**
- * Envía un mensaje. autor: 'profe' | 'alumno'.
- * origen: 'teacher' · 'student' · 'ai_draft' (escrito por la IA, revisado y enviado por el profe).
- * contexto (opcional): { room_id, artifact_id, titulo } → «Sobre la sala 1-2».
- */
-export function enviar(alumnoId, { autor, texto, nombre, origen, contexto = null }) {
-  texto = String(texto ?? '').trim();
-  if (!texto) return null;
-  const datos = leer();
-  const c = (datos[alumnoId] ??= { nombre: nombre ?? alumnoId, mensajes: [] });
-  if (nombre) c.nombre = nombre;
-  const m = {
-    id: uid(), autor, origen: origen ?? (autor === 'profe' ? 'teacher' : 'student'), texto, contexto,
-    fecha: new Date().toISOString(), leidoPorProfe: autor === 'profe', leidoPorAlumno: autor === 'alumno',
-  };
-  c.mensajes.push(m);
-  guardar(datos);
-  return m;
-}
-
-/** quien: 'profe' | 'alumno'. Marca como leídos los mensajes del otro. */
-export function marcarLeidos(alumnoId, quien) {
-  const datos = leer();
-  const campo = quien === 'profe' ? 'leidoPorProfe' : 'leidoPorAlumno';
-  const pendientes = (datos[alumnoId]?.mensajes ?? []).filter((m) => !m[campo]);
-  if (!pendientes.length) return;
-  pendientes.forEach((m) => { m[campo] = true; });
-  guardar(datos);
-}
-
-export function noLeidos(alumnoId, quien) {
-  const campo = quien === 'profe' ? 'leidoPorProfe' : 'leidoPorAlumno';
-  return mensajes(alumnoId).filter((m) => !m[campo]).length;
-}
-
-// ---------- quién es el alumno (solo para la demo, hasta que haya login) ----------
-export function alumnoDemo() {
-  try { return JSON.parse(localStorage.getItem(CLAVE_ALUMNO_DEMO)); } catch { return null; }
-}
-export function elegirAlumnoDemo(alumno) {
-  try { localStorage.setItem(CLAVE_ALUMNO_DEMO, JSON.stringify(alumno)); } catch { /* */ }
+/** origen: 'teacher' o 'ai_draft' (lo redactó la IA y el profe lo revisó). */
+export async function enviar(alumnoId, { texto, origen = 'teacher', contexto = null }) {
+  await api(ruta(alumnoId), 'POST', { body: texto, origin: origen, context: contexto });
+  await cargarHilo(alumnoId);
   avisar();
 }
