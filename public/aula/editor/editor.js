@@ -1048,6 +1048,7 @@ ia = montarChat($('#chat'), {
   seleccion: () => (objSel && !propuesta ? pantalla()?.objects.find((o) => o.id === objSel) ?? null : null),
   temaActual: () => buscarArt(artId).tema ?? todosTemas()[0],
   material: () => temasIA?.chatMaterials() ?? null,
+  generarTema: temasIA ? (tema, pedido) => temasIA.openGenerate(tema, { prompt: pedido, auto: true }) : null,
   mostrarPropuesta,
   aceptar: (id) => aceptarPropuesta(id),
   descartar: (id) => descartarPropuesta(true, id),
