@@ -2,9 +2,8 @@ import { useEffectEvent, useLayoutEffect, useRef } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { Lock } from 'pixelarticons/react'
 import type { Avatar } from '../game/avatar.ts'
-import { mapViewport, projectMapPoint } from '../game/mapViewport.ts'
+import { projectMapPoint } from '../game/mapViewport.ts'
 import type { MapSpace, MapView } from '../game/mapViewport.ts'
-import { drawOverworld, drawTerrain, islandsGeometry, nodes, routePoints, stationPosition, terrainHeight, terrainWidth } from '../game/overworldArt.ts'
 
 export type ScreenPoint = { left: number; top: number }
 export type Journey = { from: string; to: string }
@@ -23,18 +22,6 @@ export interface MapScene {
   stand: (id: string) => Point
   route: (from: string, to: string) => Point[]
   viewport: (space: MapSpace, focus: Point, station: string, travel?: { to: string; progress: number }) => MapView
-}
-
-// El mapa fijo de la demo (/play/mundo-1).
-const islandsScene: MapScene = {
-  label: 'Tres islas conectadas por puentes.',
-  terrain: { width: terrainWidth, height: terrainHeight },
-  drawTerrain,
-  draw: drawOverworld,
-  marker: (id) => nodes[id],
-  stand: stationPosition,
-  route: routePoints,
-  viewport: (space, focus, station, travel) => mapViewport(islandsGeometry, space, focus, station, travel),
 }
 
 function prepareJourney(points: Point[]) {
@@ -56,8 +43,8 @@ function walkingPose({ points, lengths, total }: ReturnType<typeof prepareJourne
   return { x: a.x + dx * t, y: a.y + dy * t, direction, frame: progress < 1 ? [0, 1, 2, 1][Math.floor(elapsed / 87) % 4] : 1 }
 }
 
-export function OverworldCanvas({ scene = islandsScene, space, avatar, selected, journey, barrier, actor, onArrive, children }: {
-  scene?: MapScene; space?: MapSpace; avatar: Avatar; selected: string; journey: Journey | null; barrier: Barrier | null
+export function OverworldCanvas({ scene, space, avatar, selected, journey, barrier, actor, onArrive, children }: {
+  scene: MapScene; space?: MapSpace; avatar: Avatar; selected: string; journey: Journey | null; barrier: Barrier | null
   actor: RefObject<ScreenPoint | null>; onArrive: (id: string) => void; children: ReactNode
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)

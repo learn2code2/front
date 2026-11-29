@@ -1,9 +1,10 @@
-// Única puerta a los datos del mundo (asignatura → islas → puestos) y al progreso del alumno.
+// Única puerta del juego a los datos del mundo (asignatura → islas → puestos) y al progreso del alumno.
 // Sin mocks habla con el back a través del proxy /api del front (con la cookie de sesión).
 // Con VITE_USE_MOCKS=true (y en los tests de node) salen de worldMocks.ts y el progreso vive en localStorage.
-import type { DbProgress, SubjectSummary, SubjectTree } from '../types/db.ts'
-import { artifactLock, completedIds } from '../game/worldRules.ts'
-import { mockSubjectById, mockSubjectByJoinCode } from './worldMocks.ts'
+// Lo que solo hace el profe (crear y ordenar temas y niveles) está en teacherApi.ts y no tiene mocks.
+import type { ArtifactDetail, DbProgress, SubjectSummary, SubjectTree } from '../types/db.ts'
+import { completedIds, withProgress } from '../game/worldRules.ts'
+import { mockDocument, mockSubjectById, mockSubjectByJoinCode, mockSummaries } from './worldMocks.ts'
 
 // En node (tests) no existe import.meta.env: solo lo rellena Vite. El cast evita depender de los
 // tipos de vite/client, que el proyecto de los tests no carga.
@@ -78,41 +79,56 @@ function storeProgress(subjectId: string, progress: Record<string, DbProgress>) 
   }
 }
 
-/** Matricula al alumno en la asignatura con ese código y devuelve su árbol, o null si no existe. */
-export async function getSubjectByJoinCode(code: string): Promise<SubjectTree | null> {
+/** Asignaturas del que llama: las del profe o en las que está inscrito el alumno. */
+export async function listSubjects(): Promise<SubjectSummary[]> {
+  if (!USE_MOCKS) return request('/subjects')
+  await wait()
+  return mockSummaries().map((summary) => ({ ...summary, completed_count: Object.values(storedProgress(summary.id)).filter(({ status }) => status === 'completed').length }))
+}
+
+/** Inscribe al alumno en la asignatura con ese código y la devuelve, o null si no existe. */
+export async function joinSubject(code: string): Promise<SubjectSummary | null> {
   const normalized = normalizeJoinCode(code)
   if (!normalized) return null
   if (USE_MOCKS) {
     await wait()
-    return mockSubjectByJoinCode(normalized)
+    const tree = await mockSubjectByJoinCode(normalized)
+    return tree && (mockSummaries().find(({ id }) => id === tree.id) ?? null)
   }
   try {
-    const subject = await request<SubjectSummary>('/subjects/join', { method: 'POST', body: { code: normalized } })
-    return await getSubjectById(subject.id)
+    return await request<SubjectSummary>('/subjects/join', { method: 'POST', body: { code: normalized } })
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) return null
     throw error
   }
 }
 
-/** Árbol de la asignatura con ese id, o null si no existe. 401/403 llegan como ApiError. */
+/** Árbol de la asignatura (con el progreso y los bloqueos del que llama), o null si no existe. 401/403 llegan como ApiError. */
 export async function getSubjectById(id: string): Promise<SubjectTree | null> {
   if (USE_MOCKS) {
     await wait()
-    return mockSubjectById(id)
+    const tree = await mockSubjectById(id)
+    return tree && withProgress(tree, Object.values(storedProgress(id)))
   }
   try {
-    return await request<SubjectTree>(`/subjects/${segment(id)}/tree`)
+    return await request<SubjectTree>(`/subjects/${segment(id)}`)
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) return null
     throw error
   }
 }
 
-export async function getProgress(subjectId: string): Promise<DbProgress[]> {
-  if (!USE_MOCKS) return request(`/subjects/${segment(subjectId)}/progress`)
-  await wait()
-  return Object.values(storedProgress(subjectId))
+/** Un artifact con su document y dónde lo dejó el que llama. Si al alumno le falta un prerrequisito: ApiError 403 artifact_locked. */
+export async function getArtifact(subjectId: string, artifactId: string): Promise<ArtifactDetail> {
+  if (!USE_MOCKS) return request(`/artifacts/${segment(artifactId)}`)
+  const tree = await getSubjectById(subjectId)
+  const artifact = tree?.topics.flatMap(({ artifacts }) => artifacts).find(({ id }) => id === artifactId)
+  const document = await mockDocument(subjectId, artifactId)
+  if (!artifact || document === undefined) throw new ApiError(404, 'artifact_not_found', `/artifacts/${artifactId}`)
+  if (artifact.locked) throw new ApiError(403, 'artifact_locked', `/artifacts/${artifactId}`)
+  const saved = storedProgress(subjectId)[artifactId]
+  const { id, topic_id, position, title, kind, prerequisite_ids } = artifact
+  return { id, topic_id, position, title, kind, prerequisite_ids, document, progress: saved ? { status: saved.status, attempts: saved.attempts, state: saved.state } : null }
 }
 
 /** Guarda dónde lo dejó el alumno. La primera vez lo da por empezado (y el back comprueba los bloqueos: 409). */
@@ -127,14 +143,13 @@ export async function saveProgress(subjectId: string, artifactId: string, state:
   return stored[artifactId]
 }
 
-/** Marca el artifact como completado si no está bloqueado. Repetirlo no cambia nada. */
+/** Marca el artifact como completado si no está bloqueado y devuelve el progreso en la asignatura. Repetirlo no cambia nada. */
 export async function completeArtifact(subjectId: string, artifactId: string): Promise<DbProgress[]> {
   if (!USE_MOCKS) return request(`/artifacts/${segment(artifactId)}/complete`, { method: 'POST' })
-  await wait()
+  const tree = await getSubjectById(subjectId)
   const stored = storedProgress(subjectId)
-  const progress = Object.values(stored)
-  const tree = await mockSubjectById(subjectId)
-  if (!tree || completedIds(progress).has(artifactId) || artifactLock(tree, artifactId, progress)) return progress
+  const artifact = tree?.topics.flatMap(({ artifacts }) => artifacts).find(({ id }) => id === artifactId)
+  if (!tree || !artifact || artifact.locked || completedIds(tree).has(artifactId)) return Object.values(stored)
   stored[artifactId] = {
     artifact_id: artifactId, status: 'completed', state: stored[artifactId]?.state ?? null,
     attempts: stored[artifactId]?.attempts ?? 1, completed_at: new Date().toISOString(),

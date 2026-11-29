@@ -51,9 +51,6 @@
   padding: 3px 7px; background: var(--cart-ink); color: var(--cart-paper); white-space: nowrap; font: 650 13px var(--heading);
 }
 .island-label b { color: var(--label-tone); font: 10px var(--mono) }
-.island-1 { --label-tone: #eed48d }
-.island-2 { --label-tone: #a7d5a9 }
-.island-3 { --label-tone: #d0c2e4 }
 /* Islas generadas (DynamicMap): el tono del rótulo sale del bioma. */
 .island-label[data-biome=amber] { --label-tone: #eed48d }
 .island-label[data-biome=moss] { --label-tone: #a7d5a9 }
@@ -93,6 +90,8 @@
 .station-heading span + span::before { content: "·"; margin-right: 6px; color: var(--cart-lime) }
 .station-card h2 { font: 700 clamp(17px, 2vw, 23px)/1.08 var(--heading); letter-spacing: -.035em }
 .station-card p { color: #3d5558; font-size: 12px; line-height: 1.35 }
+.station-card .station-lock { display: flex; align-items: start; gap: 6px; padding: 5px 7px; background: #f1e2b8; color: #614312; border-left: 3px solid var(--cart-ink); font-weight: 600 }
+.station-lock svg { width: 13px; height: 13px; margin-top: 2px }
 .cartridge .station-entry {
   justify-content: space-between; min-height: 39px; margin: 2px 2px 2px 0; padding: 5px 8px; text-align: left;
   color: var(--cart-ink); background: #c8d4c8; border-color: var(--cart-ink); box-shadow: 4px 4px 0 var(--cart-ink);

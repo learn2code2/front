@@ -298,15 +298,10 @@ button.primario { box-shadow: 2px 2px 0 #0b1518; }
 .error-api { margin: 0; padding: 8px 10px; background: var(--mal-suave); color: #6a2b20; border-left: 4px solid var(--mal); font-weight: 600; }
 .error-carga { margin: 6px; padding: 8px; color: #ffa8a8; font-size: 12px; }
 a.btn-mapa { text-decoration: none; padding: 6px 11px; border: 1px solid; border-radius: 4px; }
-.anadir-asig { padding-left: 6px; margin-top: 6px; border-top: 1px dashed var(--oscuro-3); }
+.volver-menu { display: block; margin: 0 6px 12px; padding: 6px 10px; border: 1px solid var(--oscuro-3); border-radius: 4px; color: #d4ee7c; font-weight: 600; text-decoration: none; }
+.volver-menu:hover { border-color: #f4b942; }
+.ayuda-menu { margin: 12px 6px 0; padding-top: 8px; border-top: 1px dashed var(--oscuro-3); color: var(--oscuro-suave); font-size: 11px; }
 .chip.prerreq { color: #f4b942; }
-
-/* Ajustes de un artifact: tema y prerrequisitos */
-.ajustes { display: grid; gap: 14px; min-width: min(480px, 80vw); }
-.prerreqs { display: grid; gap: 8px; }
-.prerreqs fieldset { border: 1px solid var(--borde); border-radius: 4px; padding: 6px 10px 8px; display: grid; gap: 4px; }
-.prerreqs legend { font-size: 12px; font-weight: 700; color: var(--suave); }
-.ajustes .botones { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* Login del editor: tapa todo hasta que hay una sesión de profe */
 .acceso { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: var(--oscuro); }

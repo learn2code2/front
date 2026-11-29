@@ -3,6 +3,7 @@
 import type { Role, User } from '../types/db.ts'
 import { ApiError, request } from './worldApi.ts'
 
+export const DEMO_TEACHER = { id: 'usr_demoteacher', label: 'Profe demo' } as const
 export const DEMO_STUDENTS = [
   { id: 'usr_demostudent1', label: 'Alumno demo 1' },
   { id: 'usr_demostudent2', label: 'Alumno demo 2' },
@@ -30,9 +31,9 @@ export async function logout() {
 const returnKey = 'code2escape:v1:after-login'
 export function afterLogin() {
   try {
-    return sessionStorage.getItem(returnKey) ?? '/join'
+    return sessionStorage.getItem(returnKey) ?? '/'
   } catch {
-    return '/join'
+    return '/'
   }
 }
 
@@ -44,7 +45,7 @@ export async function auth0Login(returnTo: string): Promise<string | null> {
   try {
     sessionStorage.setItem(returnKey, returnTo)
   } catch {
-    // Sin almacenamiento: al volver se va a /join.
+    // Sin almacenamiento: al volver se va a la portada.
   }
   location.assign('/api/auth/login')
   return null

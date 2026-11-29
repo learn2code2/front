@@ -1,20 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, Check, Flag, Gamepad, Lock } from 'pixelarticons/react'
-import { kindLabel } from '../game/worlds.ts'
-import type { StationArtifact } from '../services/aula.ts'
-import type { Room } from '../types/world.ts'
-import './roomView.css'
+import { ArrowLeft, ArrowRight, Check, Flag, Lock } from 'pixelarticons/react'
+import type { ArtifactKind } from '../types/db.ts'
 import './artifactRoom.css'
 
-// Una estación del mapa cuyo contenido viene del editor: el artifact se juega en el player
-// (public/aula/player) y, al completarlo, la estación queda superada como cualquier otra.
-// Sin onMinigame (mundo de la base de datos) no hay minijuego al que cambiar y el botón no aparece.
-// onComplete puede ser asíncrono (guardar en el back): el aviso espera a que acabe y, si falla, enseña el motivo.
-// onStep recibe dónde va el alumno cada vez que el player cambia de pantalla o de paso.
-export function ArtifactRoom({ room, artifact, avatarControl, mapLink, onComplete, onMinigame, onStep, notice }: {
-  room: Room; artifact: StationArtifact; avatarControl: ReactNode; mapLink: string; onComplete: () => void | Promise<unknown>
-  onMinigame?: () => void; onStep?: (state: { screen: string; step: string | null }) => void; notice?: string
+/** Lo que la sala enseña de un nivel: su document lo juega el player. */
+export interface RoomArtifact { id: string; title: string; topic: string; kind: ArtifactKind; document: unknown }
+const kindLabel = { theory: 'Teoría', practice: 'Ejercicios' }
+
+// La sala de un puesto del mapa: el artifact se juega en el player (public/aula/player) y, al completarlo,
+// el puesto queda superado. onComplete puede ser asíncrono (guardar en el back): el aviso espera a que acabe
+// y, si falla, enseña el motivo. onStep recibe dónde va el alumno cada vez que el player cambia de pantalla o de paso.
+export function ArtifactRoom({ label, artifact, avatarControl, mapLink, onComplete, onStep, notice }: {
+  label: string; artifact: RoomArtifact; avatarControl: ReactNode; mapLink: string; onComplete: () => void | Promise<unknown>
+  onStep?: (state: { screen: string; step: string | null }) => void; notice?: string
 }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const completeRef = useRef(onComplete)
@@ -45,15 +44,12 @@ export function ArtifactRoom({ room, artifact, avatarControl, mapLink, onComplet
     <header className="room-topbar">
       <div className="room-topbar-left">
         <a className="room-back" href={mapLink}><ArrowLeft aria-hidden="true" /><span>Mapa</span></a>
-        <span className="room-code-pill">SALA {room.id}</span>
-        <h1 tabIndex={-1}>{room.name}</h1>
-        <span className="artifact-topic" title={`Tema: ${artifact.topic}`}>{artifact.topic} · {artifact.title}</span>
+        <span className="room-code-pill">SALA {label}</span>
+        <h1 tabIndex={-1}>{artifact.title}</h1>
+        <span className="artifact-topic" title={`Tema: ${artifact.topic}`}>Isla · {artifact.topic}</span>
       </div>
       <div className="room-topbar-right">
-        <span className="room-kind-badge"><Flag aria-hidden="true" /> {kindLabel[room.kind]}</span>
-        {onMinigame && <button type="button" className="room-minigame" title="Jugar el minijuego original de esta sala" onClick={onMinigame}>
-          <Gamepad aria-hidden="true" /> Minijuego
-        </button>}
+        <span className="room-kind-badge"><Flag aria-hidden="true" /> {kindLabel[artifact.kind]}</span>
         {avatarControl}
       </div>
     </header>

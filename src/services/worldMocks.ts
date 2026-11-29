@@ -2,8 +2,9 @@
 // Se piden en tiempo de ejecución, como hace cargarPlantilla en public/aula/datos.js: así son los mismos
 // archivos que copia el editor y no entran en el bundle. Vite no deja importar JSON de public/ (lo sirve
 // como JS y el navegador rechaza el import), y en node no hay servidor: los tests cambian el cargador
-// con setTemplateLoader para leerlos del disco.
-import type { DbArtifact, SubjectTree } from '../types/db.ts'
+// con setTemplateLoader para leerlos del disco. Como en el back, el árbol no lleva los document: se piden
+// aparte (mockDocument), igual que GET /artifacts/{id}.
+import type { ArtifactNode, SubjectSummary, SubjectTree } from '../types/db.ts'
 
 export const PLANTILLAS = [
   'traza-acumulador', 'traza-tabla', 'pila-funciones', 'explorable-suma', 'flashcards', 'pregunta',
@@ -61,8 +62,8 @@ const MOCKS: MockSubject[] = [
     prerequisites: [],
   },
   {
-    // Los mismos artifacts que public/aula/datos.js pone en ESTACIONES_POR_DEFECTO.
-    join_code: 'TRIO-3', title: 'Introducción a la programación', description: 'El mundo de tres islas de la demo.',
+    // Tres islas de tres puestos, la forma de la asignatura demo del back.
+    join_code: 'TRIO-3', title: 'Introducción a la programación', description: 'Tres islas de tres puestos.',
     topics: [
       { title: 'Bucles y acumuladores', description: 'Recorrer una lista acumulando.', artifacts: ['traza-acumulador', 'ordena-codigo', 'completa-ejecuta'] },
       { title: 'Listas y range', description: 'Índices, errores y ordenación.', artifacts: ['pregunta', 'encuentra-bug', 'simula-burbuja'] },
@@ -99,22 +100,26 @@ export function mockId(prefix: string, seed: string) {
 
 export const MOCK_JOIN_CODES = MOCKS.map(({ join_code }) => join_code)
 const teacherId = mockId('usr', 'profe-demo')
+// artifact.id → document de la plantilla, según se van construyendo los árboles.
+const documents = new Map<string, unknown>()
 
 async function build(mock: MockSubject): Promise<SubjectTree> {
   const subjectId = mockId('sub', mock.join_code)
   const artifactId = (label: string) => mockId('art', `${mock.join_code}/${label}`)
   const topics = await Promise.all(mock.topics.map(async (topic, t) => {
     const topicId = mockId('top', `${mock.join_code}/${t + 1}`)
-    const artifacts = await Promise.all(topic.artifacts.map(async (plantilla, a): Promise<DbArtifact> => {
+    const artifacts = await Promise.all(topic.artifacts.map(async (plantilla, a): Promise<ArtifactNode> => {
       const label = `${t + 1}-${a + 1}`
       const document = structuredClone(await template(plantilla)) as { title?: unknown; kind?: unknown }
       const id = artifactId(label)
+      // El document lleva el id del artifact, como cuando lo guarde el back.
+      documents.set(id, { ...document, id })
       return {
         id, topic_id: topicId, position: a + 1, title: typeof document.title === 'string' ? document.title : plantilla,
         kind: document.kind === 'theory' ? 'theory' : 'practice',
-        // El document lleva el id del artifact, como cuando lo guarde el back.
-        document: { ...document, id },
         prerequisite_ids: mock.prerequisites.filter(([of]) => of === label).map(([, needs]) => artifactId(needs)),
+        // Sin progreso: lo pone withProgress (worldRules.ts) con lo guardado en localStorage.
+        progress: null, locked: false,
       }
     }))
     return { id: topicId, subject_id: subjectId, position: t + 1, title: topic.title, description: topic.description, artifacts }
@@ -122,14 +127,26 @@ async function build(mock: MockSubject): Promise<SubjectTree> {
   return { id: subjectId, teacher_id: teacherId, title: mock.title, description: mock.description, join_code: mock.join_code, topics }
 }
 
-/** Árbol de la asignatura con ese código ya normalizado, o null. */
+/** Árbol de la asignatura con ese código ya normalizado, sin progreso, o null. */
 export async function mockSubjectByJoinCode(code: string) {
   const mock = MOCKS.find(({ join_code }) => join_code === code)
   return mock ? build(mock) : null
 }
 
-/** Árbol de la asignatura con ese id, o null. */
+/** Árbol de la asignatura con ese id, sin progreso, o null. */
 export async function mockSubjectById(id: string) {
   const mock = MOCKS.find(({ join_code }) => mockId('sub', join_code) === id)
   return mock ? build(mock) : null
 }
+
+/** El document de un artifact de esa asignatura, o undefined si no está. */
+export async function mockDocument(subjectId: string, artifactId: string) {
+  const tree = await mockSubjectById(subjectId)
+  return tree && documents.get(artifactId)
+}
+
+/** Lo que daría GET /subjects: con mocks el alumno está en todas. */
+export const mockSummaries = (): SubjectSummary[] => MOCKS.map(({ join_code, title, description, topics }) => ({
+  id: mockId('sub', join_code), title, description, join_code: null, topic_count: topics.length,
+  artifact_count: topics.reduce((count, { artifacts }) => count + artifacts.length, 0), completed_count: null,
+}))

@@ -1,7 +1,7 @@
 import { StrictMode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowLeft, Key, Map, Pencil } from 'pixelarticons/react'
+import { ArrowLeft, BookOpen, Home, Key } from 'pixelarticons/react'
 import '@fontsource/silkscreen/latin-400.css'
 import '@fontsource/inter/latin-400.css'
 import '@fontsource/inter/latin-600.css'
@@ -11,120 +11,87 @@ import '@fontsource-variable/space-grotesk'
 import { AvatarEditor } from './components/AvatarEditor.tsx'
 import type { ScreenPoint } from './components/OverworldCanvas.tsx'
 import type { Avatar } from './game/avatar.ts'
-import { DEMO_ID, roomLock } from './game/worlds.ts'
 import { artifactLock, worldStations } from './game/worldRules.ts'
-import type { DbArtifact, DbProgress, SubjectTree } from './types/db.ts'
-import type { Room, World } from './types/world.ts'
+import type { ArtifactDetail, SubjectTree } from './types/db.ts'
 import { ArtifactRoom } from './pages/ArtifactRoom.tsx'
+import type { RoomArtifact } from './pages/ArtifactRoom.tsx'
 import { EditorPage } from './pages/EditorPage.tsx'
 import { JoinPage } from './pages/JoinPage.tsx'
-import { OverworldMap } from './pages/OverworldMap.tsx'
-import { RoomView } from './pages/RoomView.tsx'
 import { DynamicMap } from './pages/DynamicMap.tsx'
-import { api } from './services/api.ts'
-import { artifactForRoom } from './services/aula.ts'
-import type { StationArtifact } from './services/aula.ts'
+import { TeacherHome, TeacherSubject } from './pages/TeacherPage.tsx'
+import { storeAvatar, storedAvatar } from './services/avatarStore.ts'
 import { afterLogin } from './services/session.ts'
-import { ApiError, completeArtifact, getProgress, getSubjectById, playErrorMessage, saveProgress, USE_MOCKS } from './services/worldApi.ts'
+import { ApiError, completeArtifact, getArtifact, getSubjectById, playErrorMessage, saveProgress, USE_MOCKS } from './services/worldApi.ts'
 import './style.css'
 
-const demoLink = `/play/${DEMO_ID}`
 type Enter = (href: string, point: ScreenPoint | null) => void
 type Iris = { href: string; point: ScreenPoint; opening: boolean }
 
-function Message({ title, text, href = demoLink }: { title: string; text: string; href?: string }) {
-  return <main className="page empty-page"><h1>{title}</h1><p>{text}</p><a className="button primary" href={href}><ArrowLeft aria-hidden="true" /> Volver al mapa</a></main>
+function Message({ title, text, href = '/', action = 'Volver al mapa' }: { title: string; text: string; href?: string; action?: string }) {
+  return <main className="page empty-page"><h1>{title}</h1><p>{text}</p><a className="button primary" href={href}><ArrowLeft aria-hidden="true" /> {action}</a></main>
 }
 
-function Play({ worldId, roomId, avatar, avatarControl, enter, busy }: {
-  worldId: string; roomId?: string; avatar: Avatar; avatarControl: ReactNode; enter: Enter; busy: boolean
-}) {
-  const world = api.getWorld(worldId)
-  const [completed, setCompleted] = useState(() => api.progress(worldId))
-  if (!world) return <Message title="Mundo no encontrado" text="Abre el mundo de ejemplo para empezar a jugar." />
-  if (!roomId) return <OverworldMap world={world} completed={completed} avatar={avatar} avatarControl={avatarControl}
-    onEnter={enter} busy={busy} />
-  const mapLink = `/play/${worldId}`
-  const room = world.islands.flatMap(({ rooms }) => rooms).find(({ id }) => id === roomId)
-  if (!room) return <Message title="Sala no encontrada" text="Elige una sala que aparezca en el mapa." href={mapLink} />
-  const lock = roomLock(world, roomId, completed)
-  if (lock) return <Message title="Sala bloqueada" text={lock} href={mapLink} />
-  return <Station world={world} room={room} avatar={avatar} avatarControl={avatarControl} mapLink={`${mapLink}?puesto=${room.id}`}
-    frozen={busy} onComplete={() => setCompleted(api.complete(world, room.id))} />
-}
-
-// Una estación muestra el artifact que el profe le ha asignado en el editor; si no tiene, el minijuego original.
-function Station({ world, room, avatar, avatarControl, mapLink, frozen, onComplete }: {
-  world: World; room: Room; avatar: Avatar; avatarControl: ReactNode; mapLink: string; frozen: boolean; onComplete: () => void
-}) {
-  const [loaded, setLoaded] = useState<{ roomId: string; artifact: StationArtifact | null } | null>(null)
-  const [minigame, setMinigame] = useState(false)
-  useEffect(() => {
-    let alive = true
-    void artifactForRoom(room.id).then((artifact) => { if (alive) setLoaded({ roomId: room.id, artifact }) })
-    return () => { alive = false }
-  }, [world.id, room.id])
-  if (loaded?.roomId !== room.id) return <main className="room-console" aria-busy="true" />
-  if (loaded.artifact && !minigame) return <ArtifactRoom room={room} artifact={loaded.artifact} avatarControl={avatarControl}
-    mapLink={mapLink} onComplete={onComplete} onMinigame={() => setMinigame(true)} />
-  return <RoomView room={room} avatar={avatar} avatarControl={avatarControl} mapLink={mapLink} frozen={frozen} onComplete={onComplete} />
-}
-
-// Árboles de asignatura ya pedidos en esta pestaña: entrar en una sala o volver al mapa no los repite.
-// El progreso sí se pide cada vez, para que el mapa refleje lo completado en la sala.
-const trees: Record<string, Promise<SubjectTree | null>> = {}
-function subjectTree(id: string) {
-  const found = trees[id] ??= getSubjectById(id)
-  found.catch(() => delete trees[id])
-  return found
-}
-
-// Sala de un puesto de la base de datos: al entrar lo da por empezado (el back comprueba los bloqueos),
-// guarda por dónde va el alumno cada vez que el player cambia de paso y lo completa al acabar.
-function SubjectRoom({ subjectId, artifact, topicTitle, label, saved, avatarControl, mapLink }: {
-  subjectId: string; artifact: DbArtifact; topicTitle: string; label: string; saved: DbProgress | undefined
+// Sala de un puesto: pide el document (GET /artifacts/{id}; si al alumno le falta un prerrequisito, 403
+// artifact_locked: SubjectWorld ya lo frena antes con el motivo, esto es por si el mapa estaba viejo), lo da por empezado al entrar, guarda por dónde va el alumno cada vez
+// que el player cambia de paso y lo completa al acabar. Al volver, el mapa se pide otra vez con lo completado.
+function SubjectRoom({ subjectId, artifactId, topicTitle, label, avatarControl, mapLink }: {
+  subjectId: string; artifactId: string; topicTitle: string; label: string
   avatarControl: ReactNode; mapLink: string
 }) {
+  const [loaded, setLoaded] = useState<ArtifactDetail | { error: unknown } | null>(null)
   const [notice, setNotice] = useState('')
   const timer = useRef<number>(undefined)
-  const savedState = useRef(saved?.state ?? null)
   // Una sola vez aunque StrictMode monte el efecto dos veces: dos PUT a la vez chocan en el back.
   const started = useRef(false)
   useEffect(() => {
-    if (!started.current) {
-      started.current = true
-      saveProgress(subjectId, artifact.id, savedState.current).catch((error: unknown) => setNotice(playErrorMessage(error)))
+    let alive = true
+    getArtifact(subjectId, artifactId).then((artifact) => {
+      if (!alive) return
+      setLoaded(artifact)
+      if (!started.current) {
+        started.current = true
+        saveProgress(subjectId, artifactId, artifact.progress?.state ?? null).catch((error: unknown) => setNotice(playErrorMessage(error)))
+      }
+    }, (error: unknown) => { if (alive) setLoaded({ error }) })
+    return () => {
+      alive = false
+      window.clearTimeout(timer.current)
     }
-    return () => window.clearTimeout(timer.current)
-  }, [subjectId, artifact.id])
+  }, [subjectId, artifactId])
+  if (!loaded) return <main className="room-console" aria-busy="true" />
+  if ('error' in loaded) {
+    const { error } = loaded
+    if (error instanceof ApiError && error.code === 'artifact_locked') return <Message title="Puesto bloqueado" text={playErrorMessage(error)} href={mapLink} />
+    return <Message title="No se ha podido abrir el puesto" text={playErrorMessage(error)} href={mapLink} />
+  }
   function step(state: { screen: string; step: string | null }) {
     window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => void saveProgress(subjectId, artifact.id, state).catch(() => undefined), 600)
+    timer.current = window.setTimeout(() => void saveProgress(subjectId, artifactId, state).catch(() => undefined), 600)
   }
   async function complete() {
     window.clearTimeout(timer.current)
     try {
-      await completeArtifact(subjectId, artifact.id)
+      await completeArtifact(subjectId, artifactId)
     } catch (error) {
       throw new Error(playErrorMessage(error))
     }
   }
-  // ArtifactRoom solo lee id, name y kind de la sala; el resto es del minijuego del mundo viejo.
-  const room: Room = { id: label, name: artifact.title, kind: artifact.kind, objective: '', values: [], concept: 'sum', code: '', prediction: null, puzzles: [] }
-  return <ArtifactRoom room={room} artifact={{ id: artifact.id, title: artifact.title, topic: topicTitle, document: artifact.document }}
-    avatarControl={avatarControl} mapLink={mapLink} onComplete={complete} onStep={step} notice={notice} />
+  const artifact: RoomArtifact = { id: loaded.id, title: loaded.title, topic: topicTitle, kind: loaded.kind, document: loaded.document }
+  return <ArtifactRoom label={label} artifact={artifact} avatarControl={avatarControl} mapLink={mapLink}
+    onComplete={complete} onStep={step} notice={notice} />
 }
 
-// Mundo de una asignatura de la base de datos (/w/:subjectId), entrando por su join_code.
+// Archipiélago de una asignatura (/w/:subjectId): sus topics son las islas y sus artifacts, los puestos.
+// Se pide cada vez que se monta, así que al volver de una sala ya trae lo completado.
 // El profe dueño (el único que recibe join_code en el árbol) lo ve sin bloqueos, para revisarlo.
 function SubjectWorld({ subjectId, artifactId, avatar, avatarControl, enter, busy }: {
   subjectId: string; artifactId?: string; avatar: Avatar; avatarControl: ReactNode; enter: Enter; busy: boolean
 }) {
-  const [loaded, setLoaded] = useState<{ tree: SubjectTree | null; progress: DbProgress[] } | { error: unknown } | null>(null)
+  const [loaded, setLoaded] = useState<{ tree: SubjectTree | null } | { error: unknown } | null>(null)
   useEffect(() => {
     let alive = true
-    Promise.all([subjectTree(subjectId), getProgress(subjectId)])
-      .then(([tree, progress]) => { if (alive) setLoaded({ tree, progress }) })
+    getSubjectById(subjectId)
+      .then((tree) => { if (alive) setLoaded({ tree }) })
       .catch((error: unknown) => { if (alive) setLoaded({ error }) })
     return () => { alive = false }
   }, [subjectId])
@@ -132,42 +99,41 @@ function SubjectWorld({ subjectId, artifactId, avatar, avatarControl, enter, bus
   if (!loaded) return <main className="room-console" aria-busy="true" />
   if ('error' in loaded) {
     const { error } = loaded
-    if (error instanceof ApiError && error.status === 401) return <Message title="Inicia sesión" text="Entra con tu cuenta para abrir este archipiélago." href="/join" />
-    if (error instanceof ApiError && error.status === 403) return <Message title="No estás en esta asignatura" text="Entra con el código que te ha dado tu profe." href="/join" />
+    if (error instanceof ApiError && error.status === 401) return <Message title="Inicia sesión" text="Entra con tu cuenta para abrir este archipiélago." action="Ir a la portada" />
+    if (error instanceof ApiError && error.status === 403) return <Message title="No estás en esta asignatura" text="Entra con el código que te ha dado tu profe." action="Ir a la portada" />
     return <Message title="Sin conexión" text="No se ha podido cargar el archipiélago. Inténtalo de nuevo en un momento." href={mapLink} />
   }
-  const { tree, progress } = loaded
-  if (!tree) return <Message title="Archipiélago no encontrado" text="Vuelve a escribir el código que te ha dado tu profe." href="/join" />
+  const { tree } = loaded
+  if (!tree) return <Message title="Archipiélago no encontrado" text="Vuelve a escribir el código que te ha dado tu profe." action="Ir a la portada" />
   const preview = !USE_MOCKS && tree.join_code !== null
-  if (!artifactId) return <DynamicMap tree={tree} progress={progress} avatar={avatar} avatarControl={avatarControl} onEnter={enter} busy={busy}
-    preview={preview} backLink={preview ? <a className="cartridge-back" href="/editor">← Editor</a> : undefined} />
-  const station = worldStations(tree, progress).find(({ artifact }) => artifact.id === artifactId)
+  if (!artifactId) return <DynamicMap tree={tree} avatar={avatar} avatarControl={avatarControl} onEnter={enter} busy={busy}
+    preview={preview} backLink={preview ? <a className="cartridge-back" href={`/profe/${tree.id}`}>← Menú del profe</a>
+      : <a className="cartridge-back" href="/">← Mis archipiélagos</a>} />
+  const station = worldStations(tree).find(({ artifact }) => artifact.id === artifactId)
+  const back = `${mapLink}?puesto=${encodeURIComponent(artifactId)}`
   if (!station) return <Message title="Puesto no encontrado" text="Elige un puesto que aparezca en el mapa." href={mapLink} />
-  const lock = preview ? null : artifactLock(tree, artifactId, progress)
-  if (lock) return <Message title="Puesto bloqueado" text={lock} href={`${mapLink}?puesto=${encodeURIComponent(artifactId)}`} />
-  const { artifact, topic, label } = station
-  return <SubjectRoom subjectId={subjectId} artifact={artifact} topicTitle={topic.title} label={label}
-    saved={progress.find(({ artifact_id }) => artifact_id === artifactId)} avatarControl={avatarControl}
-    mapLink={`${mapLink}?puesto=${encodeURIComponent(artifactId)}`} />
+  const lock = preview ? null : artifactLock(tree, artifactId)
+  if (lock) return <Message title="Puesto bloqueado" text={lock} href={back} />
+  return <SubjectRoom key={artifactId} subjectId={subjectId} artifactId={artifactId} topicTitle={station.topic.title} label={station.label}
+    avatarControl={avatarControl} mapLink={back} />
 }
 
 function App() {
-  const [avatar, setAvatar] = useState(api.avatar)
+  const [avatar, setAvatar] = useState(storedAvatar)
   const [route, setRoute] = useState(() => location.pathname + location.search)
   const [iris, setIris] = useState<Iris | null>(null)
   const frame = useRef<HTMLDivElement>(null)
   const busy = useRef(false)
   const focusView = useRef(false)
   const pathname = route.split('?')[0]
-  const play = /^\/play\/([a-z0-9-]{1,64})(?:\/([0-9]+-[0-9]+))?\/?$/.exec(pathname)
+  const home = pathname === '/'
   const editing = /^\/editor\/?$/.test(pathname)
   const joining = /^\/join(?:\/([^/?#]{1,64}))?\/?$/.exec(pathname)
+  const teaching = /^\/profe(?:\/(sub_[a-z0-9_]{1,64}))?\/?$/.exec(pathname)
   const subject = /^\/w\/(sub_[a-z0-9_]{1,64})(?:\/(art_[a-z0-9_]{1,64}))?\/?$/.exec(pathname)
   // Al volver de Auth0 el back lleva a /role (usuario nuevo) o a /home: se sigue donde se pidió el login.
   const returning = /^\/(?:role|home)\/?$/.test(pathname)
-  const avatarControl = <AvatarEditor avatar={avatar} onChange={(value) => { api.saveAvatar(value); setAvatar(value) }} />
-  const worldId = play?.[1] ?? DEMO_ID
-  const roomId = play?.[2]
+  const avatarControl = <AvatarEditor avatar={avatar} onChange={(value) => { storeAvatar(value); setAvatar(value) }} />
   function navigate(href: string, replace = false) {
     if (replace) history.replaceState(null, '', href)
     else history.pushState(null, '', href)
@@ -238,39 +204,32 @@ function App() {
     frame.current?.querySelector<HTMLElement>('.cartridge-scene, main h1[tabindex]')?.focus({ preventScroll: true })
   }, [iris, route])
 
-  const game = <Play key={route} worldId={worldId} roomId={roomId} avatar={avatar}
-    avatarControl={avatarControl} enter={enter} busy={Boolean(iris)} />
-  const world = pathname === '/' || play ? api.getWorld(worldId) : undefined
-  const activeRoom = world && roomId ? world.islands.flatMap(({ rooms }) => rooms).find(({ id }) => id === roomId) : undefined
-  const showingMap = Boolean(world && !roomId)
-  const showingRoom = Boolean(world && activeRoom && !roomLock(world, activeRoom.id, api.progress(worldId)))
-  const fullscreen = showingMap || showingRoom || Boolean(subject)
   let joinCode = joining?.[1]
   try {
     joinCode = joinCode && decodeURIComponent(joinCode)
   } catch {
     // Un % suelto en la URL: se deja tal cual y saldrá como código inválido.
   }
-  const page = play ? game : editing ? <EditorPage /> : joining
+  const page = home || joining
     // Desde /join/:joinCode se reemplaza la entrada: volver atrás no debe intentar entrar otra vez.
-    ? <JoinPage key={route} initialCode={joinCode} onJoined={(tree) => {
-      trees[tree.id] = Promise.resolve(tree)
-      navigate(`/w/${tree.id}`, Boolean(joinCode))
-    }} />
+    ? <JoinPage key={route} initialCode={joinCode} onJoined={(subjectId) => navigate(`/w/${subjectId}`, Boolean(joinCode))}
+      onTeacher={() => navigate('/profe', true)} />
+    : teaching ? teaching[1] ? <TeacherSubject key={route} subjectId={teaching[1]} navigate={navigate} /> : <TeacherHome key={route} navigate={navigate} />
+    : editing ? <EditorPage search={route.slice(pathname.length)} />
     : returning ? <main className="page" aria-busy="true" />
-    : <Message title="Página no encontrada" text="Vuelve al mapa para continuar." />
+    : <Message title="Página no encontrada" text="Aquí no hay ningún archipiélago. Vuelve a la portada para entrar en el tuyo." action="Ir a la portada" />
   return <div className="game-shell" data-iris={iris ? iris.opening ? 'opening' : 'closing' : undefined}>
     <div className="game-frame" ref={frame} inert={Boolean(iris)}>
     {subject ? <SubjectWorld key={route} subjectId={subject[1]} artifactId={subject[2]} avatar={avatar}
-      avatarControl={avatarControl} enter={enter} busy={Boolean(iris)} /> : fullscreen ? game : <>
+      avatarControl={avatarControl} enter={enter} busy={Boolean(iris)} /> : <>
     <header className="site-header">
       <div className="header-inner">
         <a className="brand" href="/" aria-label="Code2Escape, inicio">
           <span className="brand-icon" aria-hidden="true">[2]</span><strong>Code<span>2</span>Escape</strong></a>
         <nav aria-label="Navegación principal">
-          <a href={demoLink} aria-current={pathname === '/' || Boolean(play) ? 'page' : undefined}><Map aria-hidden="true" /> Mapa</a>
-          <a href="/editor" aria-current={editing ? 'page' : undefined}><Pencil aria-hidden="true" /> Editor</a>
+          <a href="/" aria-current={home ? 'page' : undefined}><Home aria-hidden="true" /> Inicio</a>
           <a href="/join" aria-current={joining ? 'page' : undefined}><Key aria-hidden="true" /> Unirse</a>
+          <a href="/profe" aria-current={teaching || editing ? 'page' : undefined}><BookOpen aria-hidden="true" /> Profe</a>
         </nav>
         {avatarControl}
       </div>

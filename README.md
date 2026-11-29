@@ -1,76 +1,83 @@
 # Code2Escape — Islas de la memoria
 
-Juego educativo local para aprender cómo se recorre un array. Explora tres
-islas pixel art, construye un puente de memoria y resuelve nueve salas de
-teoría, taller y examen.
+Juego educativo para aprender a programar. Cada **asignatura** (subject) es un
+**archipiélago**: sus **temas** (topics) son las islas, en orden, y los **niveles**
+de cada tema (artifacts) son los puestos de esa isla. El profe crea el
+archipiélago en su menú y da el código de clase; el alumno lo recorre y entra
+en cada puesto, que se juega con el player de `public/aula/`. El juego es solo
+para PC.
 
-![Carta de navegación: tres islas, nueve puestos y cruceta de movimiento](capturas/web-mapa.png)
+![Archipiélago de una asignatura: islas, puestos y un nivel bloqueado con su motivo](capturas/web-mapa.png)
 
-## Jugar
+## Arrancar
 
-Con Node.js 24 y npm:
+El front habla con el back (FastAPI) a través de `/api`: Vite hace de proxy sin
+el prefijo `/api` y con la cookie de sesión. Por defecto apunta al puerto 8000;
+`API_PROXY` lo cambia. En NixOS, todo con `nix develop`:
 
 ```sh
 npm ci
-npm run dev
+# el back, desde su checkout, contra su Postgres local migrada y con seed:
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/code2escape uv run uvicorn app.main:app --reload --port 8002
+# el front, en otra terminal:
+API_PROXY=http://localhost:8002 npm run dev -- --port 5178 --strictPort
 ```
 
-### Con el back
+Abre [localhost:5178](http://localhost:5178/). Sin sesión se ve el login: **Profe
+demo**, **Alumno demo 1/2** (usuarios del seed, `POST /auth/demo`) o Auth0 si el
+back lo tiene configurado. El seed trae «Programación 1» (`sub_demo`, código
+`PRG-4K7`): tres temas y nueve niveles con prerrequisitos.
 
-El editor (`/editor`), `/join` y los mundos de asignatura (`/w/:id`) hablan con el
-back (FastAPI) a través de `/api`: Vite hace de proxy al puerto 8000 sin el prefijo
-`/api` y con la cookie de sesión. Para otro puerto, `API_PROXY`:
+Sin back, `VITE_USE_MOCKS=true npm run dev` juega como un alumno anónimo con las
+asignaturas de ejemplo (`SOLO-1`, `DUO-2`, `TRIO-3`, `CUATRO-4`) y guarda el
+progreso en el navegador. El menú del profe y el editor necesitan el back.
 
-```sh
-API_PROXY=http://localhost:8001 npm run dev
-```
+## Rutas
 
-Sin back, `VITE_USE_MOCKS=true npm run dev` usa las asignaturas de ejemplo
-(`SOLO-1`, `DUO-2`, `TRIO-3`, `CUATRO-4`) y guarda el progreso en el navegador.
-El profe entra al editor con el login demo (o Auth0), crea temas (cada tema es
-una isla) y da el código de clase a sus alumnos, que entran en `/join`.
+| Ruta | Qué hay |
+| --- | --- |
+| `/` | Según la sesión: login; el profe va a `/profe`; el alumno ve sus archipiélagos (`GET /subjects`) y puede unirse con un código. |
+| `/join`, `/join/:código` | Lo mismo que `/`, entrando directamente con el código. |
+| `/profe` | Menú del profe: sus asignaturas y crear una nueva. |
+| `/profe/:subjectId` | Una asignatura: título, descripción, código de clase (copiar), borrar; sus temas (crear, renombrar, subir/bajar, borrar) y, en cada tema, sus niveles (crear vacío o desde una plantilla, renombrar, subir/bajar, mover a otro tema, prerrequisitos, **Editar contenido**, borrar). **Ver archipiélago** abre el mapa sin bloqueos. |
+| `/w/:subjectId` | El archipiélago (`GET /subjects/:id`): un tema = una isla, un artifact = un puesto. |
+| `/w/:subjectId/:artifactId` | La sala de un puesto: el document llega con `GET /artifacts/:id`. |
+| `/editor?subject=…&artifact=…` | El editor de contenidos abierto en ese nivel. |
 
-Abre [localhost:5173](http://localhost:5173/) para ver la carta de navegación
-a pantalla completa. WASD y las flechas mueven al personaje un puesto por
-pulsación. En móvil puedes tocar los puestos visibles o usar la cruceta. Pulsa
-Intro o **Entrar a la sala** para abrir el puesto seleccionado. Puedes hacer la
-teoría y el taller en cualquier orden; completar ambos abre el faro y superar
-su prueba abre el puente a la siguiente isla.
+**Bloqueos**: solo bloquean los prerrequisitos de cada nivel. Todas las islas se
+pueden recorrer y los puentes nunca se cierran; un puesto bloqueado enseña su
+candado y qué nivel falta («Antes completa el puesto 1-1…»). El back lo decide
+(`locked` en el árbol, 403 `artifact_locked` al pedir el document) y
+`src/game/worldRules.ts` lo explica. El profe dueño no tiene bloqueos.
 
-Las olas, el velero y sus estelas dan vida a la carta. Una rosa de los vientos,
-dos islotes y unos bajíos rematan los márgenes del mar en pantallas panorámicas.
-El icono de altavoz activa los efectos sintetizados de paso, bloqueo y entrada;
-el sonido está apagado por defecto. Si el sistema prefiere movimiento reducido,
-la carta es estática y la entrada a la sala es directa.
+| Archivo | Qué hace |
+| --- | --- |
+| `src/services/worldApi.ts` | Lo que usa el juego (asignaturas, árbol, artifact, progreso), con mocks. |
+| `src/services/teacherApi.ts` | Lo que solo hace el profe y los mensajes de error en castellano. |
+| `src/game/worldRules.ts` | Etiquetas, orden y motivos de bloqueo. |
+| `src/game/worldLayout.ts` | El archipiélago procedural que sale del árbol. |
+| `src/pages/TeacherPage.tsx` | El menú del profe. |
+| `src/pages/DynamicMap.tsx` | El mapa: WASD o flechas para moverse, Intro para entrar. |
 
-En las salas usa A/D, las flechas o los botones, y abre los cofres con E desde
-su baldosa. En **Vestuario** puedes poner un nombre de usuario y combinar
-tono de piel, peinado, color de pelo, atuendo y accesorio. Gira el personaje
-o activa la caminata para verlo en movimiento. **Al azar** cambia el aspecto
-y conserva tu nombre. El progreso y el personaje se guardan en el navegador.
-
-Cada isla trabaja un tema: suma, filtros o paridad. **Predice** el resultado,
-**ejecuta** el código de golpe o paso a paso, **investiga** el estado de las
-variables en los cofres y **modifica** el programa. En el taller puedes
-arrastrar cubos al puente de memoria, ordenar bloques, cambiar operadores
-y escribir código. Los cubos y bloques también se pueden colocar sin arrastrar.
-
-El editor admite un subconjunto de JavaScript (`let`, `for`, `if`,
-operaciones y acceso a `datos`). Un intérprete acotado comprueba varias
-entradas sin ejecutar código en el entorno de la página. Los exámenes son
-actividades locales de práctica.
+En **Vestuario** puedes poner un nombre de usuario y combinar tono de piel,
+peinado, color de pelo, atuendo y accesorio; se guarda en el navegador. El icono
+de altavoz activa los efectos de sonido (apagados por defecto).
 
 ## Editor de contenidos
 
-En [localhost:5173/editor](http://localhost:5173/editor) (enlace **Editor** de la cabecera) el profe crea
-asignaturas, temas y artifacts sin escribir HTML ni código. Cada artifact es un documento JSON
-(`classroom-artifact/1`, ver `ARTIFACT_SPEC.md`) que dibuja un único player.
+Desde el menú del profe, **Editar contenido** abre `/editor?subject=…&artifact=…`: el editor carga
+ese nivel (`GET /artifacts/:id`) y guarda solo (`PUT /artifacts/:id`, con el indicador de guardado y
+deshacer). A la izquierda están los niveles de la asignatura por isla, para cambiar de uno a otro, y
+«+ Nivel» crea uno en ese tema (plantilla, lienzo en blanco o IA). Los temas, el orden, mover niveles
+y los prerrequisitos se cambian en el menú del profe; «← Menú del profe» vuelve a él. Cada artifact es
+un documento JSON (`classroom-artifact/1`, ver `ARTIFACT_SPEC.md`) que dibuja un único player.
 
 | Ruta | Qué hay |
 | --- | --- |
 | `public/aula/schema/` | catálogo de objetos, validador y estado en cada paso |
 | `public/aula/player/` | `player.html`: pinta cualquier artifact (en un iframe) |
-| `public/aula/editor/` | el editor: árbol, lienzo, paleta, inspector, pasos, reglas e IA |
+| `public/aula/editor/` | el editor: niveles, lienzo, paleta, inspector, pasos, reglas e IA |
+| `public/aula/datos.js` | las llamadas del editor al back |
 | `public/aula/examples/` | artifacts de ejemplo, que también son las plantillas |
 | `src/pages/EditorPage.tsx` | la ruta `/editor` dentro de la app |
 
@@ -88,18 +95,10 @@ asignaturas, temas y artifacts sin escribir HTML ni código. Cada artifact es un
 - Plantillas de práctica: predice y ejecuta, ordenar código, encontrar el bug, completar el hueco
   (también comprobado ejecutando tests) y simular un algoritmo de ordenación a mano.
 - Repaso tipo Vaia (`deck`): tarjetas con opciones, verdadero/falso o para girar; las falladas vuelven al final.
-- **Mapa del juego** (botón en el árbol del editor): elige qué artifact aparece en cada estación del
-  archipiélago (Teoría, Taller y Faro de cada isla). En la sala, el alumno juega ese artifact y, al
-  completarlo, la estación queda superada y el mapa avanza como siempre. Las estaciones sin artifact
-  muestran el minijuego original, que también se puede abrir con el botón «Minijuego».
-  Lo comparten el editor y el juego a través de `public/aula/datos.js` y `src/services/aula.ts`.
-- Lo creado se guarda en el `localStorage` del navegador hasta que exista la API del back.
 
 ## Capturas
 
-| Archivo de memoria | Taller de puentes |
-| --- | --- |
-| ![Sala de teoría con el array, los cofres y la bitácora PRIMM](capturas/web-sala.png) | ![Reto de colocar cubos en las casillas del puente](capturas/web-taller.png) |
+![Menú del profe: una asignatura con su código de clase, sus temas y sus niveles](capturas/web-profe.png)
 
 ### Vestuario
 
@@ -116,6 +115,4 @@ con atuendos y accesorios de exploración propios de Code2Escape.
 npm run build
 npm run lint
 npm test
-npx playwright install chromium
-npm run test:e2e
 ```

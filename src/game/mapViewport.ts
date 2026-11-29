@@ -2,7 +2,7 @@ import type { Rect, WorldLayout } from './worldLayout.ts'
 
 type Point = { x: number; y: number }
 export type MapSpace = { width: number; height: number; top: number; bottom: number; pixelRatio: number }
-/** Lo que la cámara necesita saber de un mapa: el de la demo (overworldArt.ts) o uno generado (worldLayout.ts). */
+/** Lo que la cámara necesita saber de un mapa generado (worldLayout.ts). */
 export interface MapGeometry {
   width: number
   height: number

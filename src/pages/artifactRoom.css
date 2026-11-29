@@ -1,18 +1,49 @@
-/* Estación cuyo contenido viene del editor: la cabecera de la sala y el player debajo. */
+/* Sala de un puesto: la cabecera de 48px (la misma estética que el mapa) y el player debajo. */
+.room-console {
+  --room-petrol: #15323b;
+  width: 100%; height: 100vh; height: 100dvh; display: grid; grid-template-rows: 48px minmax(0, 1fr); overflow: clip;
+  background: var(--room-petrol); color: var(--paper);
+}
+.room-console :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px }
+.room-topbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 48px; padding: 0 12px;
+  background: var(--desk); color: var(--ink); border-bottom: 2px solid var(--ink); z-index: 4;
+}
+.room-topbar-left, .room-topbar-right { display: flex; align-items: center; gap: 8px; min-width: 0 }
+.room-back, .room-console .wardrobe-trigger {
+  background: var(--desk); color: var(--ink); border: 2px solid var(--ink); box-shadow: 2px 2px 0 var(--ink);
+}
+.room-back {
+  display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 10px; flex: none;
+  font: 700 13px var(--heading); white-space: nowrap;
+}
+.room-back svg { width: 15px; height: 15px }
+.room-back:hover, .room-console .wardrobe-trigger:hover { background: #f5f2e3 }
+.room-back:active, .room-console .wardrobe-trigger:active { translate: 2px 2px; box-shadow: none }
+.room-code-pill {
+  flex: none; padding: 3px 7px; background: var(--ink); color: var(--signal);
+  font: 700 11px var(--mono); letter-spacing: .04em; white-space: nowrap;
+}
+.room-topbar h1 {
+  margin: 0; font: 700 clamp(14px, 1.45vw, 18px)/1.1 var(--heading); letter-spacing: -.03em; color: var(--ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.room-kind-badge {
+  display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 9px; flex: none;
+  background: var(--ink); color: var(--desk); font: 600 11px var(--mono); letter-spacing: .04em; text-transform: uppercase; white-space: nowrap;
+}
+.room-kind-badge svg { width: 14px; height: 14px; color: var(--focus) }
+.room-console .wardrobe-trigger { height: 34px; padding: 2px 8px 2px 4px; gap: 6px; max-width: min(22vw, 188px) }
+.room-console .wardrobe-trigger canvas { width: 20px }
+.room-console .wardrobe-trigger strong { font-size: 12px; line-height: 1.05 }
+.room-console .wardrobe-trigger small { font-size: 9px; line-height: 1 }
+
 .artifact-room { grid-template-rows: 48px auto minmax(0, 1fr); background: var(--desk) }
 .artifact-frame { grid-row: 3; display: block; width: 100%; height: 100%; border: 0; background: var(--desk) }
 .artifact-topic {
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font: 600 12px var(--heading); color: #385a57;
 }
-.room-minigame {
-  display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 10px;
-  background: var(--desk); color: var(--ink); border: 2px solid var(--ink); box-shadow: 2px 2px 0 var(--ink);
-  font: 700 13px var(--heading); white-space: nowrap;
-}
-.room-minigame svg { width: 15px; height: 15px }
-.room-minigame:hover { background: #f5f2e3 }
-.room-minigame:active { translate: 2px 2px; box-shadow: none }
 .artifact-done {
   grid-row: 2;
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 14px;
@@ -20,5 +51,4 @@
 }
 .artifact-done svg { width: 18px; height: 18px }
 .artifact-done .button { margin-left: auto }
-@media (max-width: 720px) { .artifact-topic, .room-kind-badge { display: none } }
 .artifact-error { background: #f6dcd2; color: #6a2b20 }

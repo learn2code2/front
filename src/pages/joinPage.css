@@ -1,8 +1,8 @@
-/* Entrada por código (/join) y mapa provisional del mundo de la base de datos (/w/:subjectId).
-   Estética de cartucho: bordes de 2px, sombra dura de 4px y la paleta del juego. */
+/* Portada (/), entrada por código (/join) y login. Estética de cartucho: bordes de 2px, sombra dura de 4px
+   y la paleta del juego. */
 .join-page { display: grid; justify-items: center; align-content: start; padding-top: clamp(24px, 7vh, 72px) }
 .join-cartridge {
-  width: min(100%, 520px); display: grid; gap: 18px; padding: 14px 14px 20px;
+  width: min(100%, 560px); display: grid; gap: 18px; padding: 14px 14px 20px;
   background: var(--sea); color: var(--desk); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink);
 }
 .join-cartridge :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px }
@@ -51,47 +51,6 @@
 .join-chip:hover:not(:disabled) { background: #f5f2e3 }
 .join-chip:active:not(:disabled) { translate: 2px 2px; box-shadow: 2px 2px 0 var(--ink) }
 
-/* Mapa provisional: pantalla completa como las salas, con la barra de la sala arriba. */
-.world-stations {
-  height: 100vh; height: 100dvh; display: grid; grid-template-rows: 48px minmax(0, 1fr); overflow: clip;
-  background: #15323b; color: var(--paper);
-}
-.world-stations :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px }
-.world-stations .room-topbar h1 { outline: none }
-.world-body { overflow-y: auto; padding: clamp(14px, 3vw, 28px) clamp(12px, 3vw, 32px) 40px }
-.world-intro { max-width: 1232px; margin: 0 auto 16px; color: var(--mint); font-size: 14px }
-.world-islands {
-  max-width: 1232px; margin: 0 auto; padding: 0; list-style: none;
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); align-items: start; gap: 20px;
-}
-.world-island { background: var(--sea); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink) }
-.world-island-head { display: grid; gap: 4px; padding: 12px 14px; background: var(--ink) }
-.world-island-number { font: 11px var(--display); letter-spacing: .05em; color: var(--signal) }
-.world-island-head h2 { font: 700 19px/1.15 var(--heading); color: var(--desk) }
-.world-island-head p { margin: 0; font-size: 13px; color: var(--muted) }
-.world-island-head .world-lock { display: flex; align-items: start; gap: 6px; margin-top: 4px; color: var(--gold); font-weight: 600 }
-.world-lock svg { width: 16px; height: 16px; margin-top: 2px }
-.world-posts { display: grid; gap: 10px; margin: 0; padding: 12px 14px 16px; list-style: none }
-.world-post {
-  display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 7px 10px;
-  background: var(--desk); color: var(--ink); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink);
-}
-a.world-post:hover { background: #f5f2e3 }
-a.world-post:active { translate: 2px 2px; box-shadow: 2px 2px 0 var(--ink) }
-.world-post[data-state="completed"] { background: #ddeee6 }
-.world-post[data-state="locked"] { background: #9fb0ae; color: #2a3c41; box-shadow: none; border-style: dashed }
-.world-post-label {
-  flex: none; min-width: 42px; padding: 4px 6px; text-align: center;
-  background: var(--ink); color: var(--signal); font: 700 12px var(--mono);
-}
-.world-post-text { display: grid; gap: 2px; min-width: 0; margin-right: auto }
-.world-post-text strong { font: 700 14px/1.2 var(--heading); overflow-wrap: anywhere }
-.world-post-text small { font: 12px/1.3 var(--heading); color: #48605f }
-.world-post[data-state="locked"] small { color: #2a3c41 }
-.world-post svg { width: 20px; height: 20px }
-.world-post[data-state="completed"] svg { color: #2f7a5b }
-@media (max-width: 720px) { .world-stations .room-back span { display: none } }
-
 /* Sesión antes del código: login demo / Auth0, elegir rol y quién ha entrado. */
 .join-session-text { margin: 0; color: var(--desk); font: 600 14px/1.45 var(--heading) }
 .join-submit { display: inline-flex; align-items: center; justify-content: center; gap: 8px }
@@ -102,3 +61,17 @@ a.world-post:active { translate: 2px 2px; box-shadow: 2px 2px 0 var(--ink) }
 .join-who { display: flex; align-items: center; gap: 8px; margin: -6px 2px 0; color: var(--mint); font: 600 13px var(--heading) }
 .join-who svg { width: 16px; height: 16px }
 .join-who button { margin-left: auto; padding: 2px 4px; background: none; border: 0; color: var(--signal); font: 600 13px var(--heading); text-decoration: underline }
+
+/* Archipiélagos del alumno. */
+.join-form-title { font: 11px var(--display); letter-spacing: .06em; color: var(--signal) }
+.join-subjects { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none }
+.join-subject {
+  display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 9px 12px;
+  background: var(--desk); color: var(--ink); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink);
+}
+.join-subject:hover { background: #f5f2e3 }
+.join-subject:active { translate: 2px 2px; box-shadow: 2px 2px 0 var(--ink) }
+.join-subject > span { display: grid; gap: 2px; min-width: 0; margin-right: auto }
+.join-subject strong { font: 700 16px/1.2 var(--heading) }
+.join-subject small { font: 12px/1.35 var(--heading); color: #48605f }
+.join-subject svg { width: 20px; height: 20px; color: var(--sea) }

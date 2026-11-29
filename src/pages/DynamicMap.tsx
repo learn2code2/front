@@ -5,15 +5,14 @@ import { OverworldCanvas } from '../components/OverworldCanvas.tsx'
 import type { Barrier, Journey, MapScene, ScreenPoint } from '../components/OverworldCanvas.tsx'
 import type { Avatar } from '../game/avatar.ts'
 import { playSound, saveSound, soundEnabled } from '../game/cartridgeSound.ts'
-import type { Direction } from '../game/mapRoutes.ts'
 import { layoutGeometry, mapViewport } from '../game/mapViewport.ts'
 import type { MapSpace } from '../game/mapViewport.ts'
 import { drawLayoutOverworld, drawLayoutTerrain, layoutTerrainSize } from '../game/overworldArt.ts'
 import { buildWorldLayout, layoutRoute } from '../game/worldLayout.ts'
-import type { LayoutNode, WorldLayout } from '../game/worldLayout.ts'
-import { artifactLock, bridgeLock, completedIds, worldStations } from '../game/worldRules.ts'
+import type { Direction, LayoutNode, WorldLayout } from '../game/worldLayout.ts'
+import { artifactLock, completedIds, worldStations } from '../game/worldRules.ts'
 import type { Station } from '../game/worldRules.ts'
-import type { DbProgress, SubjectTree } from '../types/db.ts'
+import type { SubjectTree } from '../types/db.ts'
 import './overworldMap.css'
 
 const keys: Record<string, Direction> = {
@@ -48,9 +47,11 @@ function layoutScene(layout: WorldLayout): MapScene {
   }
 }
 
+// El progreso y los bloqueos vienen en el árbol (GET /subjects/{id}). Solo bloquean los prerrequisitos:
+// todas las islas y sus puentes están abiertos, y un puesto bloqueado enseña su candado y el motivo.
 // Con preview (el profe dueño mirando su asignatura) no hay bloqueos: puede entrar en cualquier puesto.
-export function DynamicMap({ tree, progress, avatar, avatarControl, onEnter, busy, preview = false, backLink }: {
-  tree: SubjectTree; progress: DbProgress[]; avatar: Avatar; avatarControl: ReactNode
+export function DynamicMap({ tree, avatar, avatarControl, onEnter, busy, preview = false, backLink }: {
+  tree: SubjectTree; avatar: Avatar; avatarControl: ReactNode
   onEnter: (href: string, point: ScreenPoint | null) => void; busy: boolean; preview?: boolean; backLink?: ReactNode
 }) {
   const layout = useMemo(() => buildWorldLayout(tree), [tree])
@@ -62,15 +63,14 @@ export function DynamicMap({ tree, progress, avatar, avatarControl, onEnter, bus
   const focusOnArrival = useRef(false)
   const actor = useRef<ScreenPoint | null>(null)
   const attempts = useRef(0)
-  const stations = useMemo(() => new Map<string, Station>(worldStations(tree, progress)
-    .map((station) => [station.artifact.id, preview ? { ...station, lock: null } : station])), [tree, progress, preview])
-  const islandLock = (island: number) => preview ? null : bridgeLock(tree, island, progress)
-  const completed = completedIds(progress)
+  const stations = useMemo(() => new Map<string, Station>(worldStations(tree)
+    .map((station) => [station.artifact.id, preview ? { ...station, lock: null } : station])), [tree, preview])
+  const completed = completedIds(tree)
   const nodes = layout.nodes
   const [selected, setSelected] = useState(() => {
     const requested = new URLSearchParams(location.search).get('puesto')
     const node = nodes.find(({ id }) => id === requested)
-    return node && !islandLock(node.island) ? node.id : layout.start
+    return node ? node.id : layout.start
   })
   const [journey, setJourney] = useState<Journey | null>(null)
   const [barrier, setBarrier] = useState<Barrier | null>(null)
@@ -91,7 +91,7 @@ export function DynamicMap({ tree, progress, avatar, avatarControl, onEnter, bus
   function enterStation(id: string) {
     const node = nodes.find((node) => node.id === id)
     if (!node?.artifactId) return
-    const reason = preview ? null : artifactLock(tree, node.artifactId, progress)
+    const reason = preview ? null : artifactLock(tree, node.artifactId)
     if (reason) showBarrier(node.pedestal, id, reason)
     else {
       if (sound) void playSound('enter')
@@ -99,18 +99,8 @@ export function DynamicMap({ tree, progress, avatar, avatarControl, onEnter, bus
     }
   }
 
-  // Se puede ir a cualquier sitio de una isla abierta; el primer puente cerrado del camino frena al avatar.
+  // Se puede ir a cualquier sitio: los puentes nunca se cierran. Lo bloqueado es entrar en un puesto.
   function startJourney(from: string, to: string, focusMarker: boolean) {
-    const { edges } = layoutRoute(layout, from, to)
-    const island = (id: string) => nodes.find((node) => node.id === id)!.island
-    for (const edge of edges) {
-      const target = island(edge.to)
-      const reason = target > island(edge.from) ? islandLock(target) : null
-      if (reason) {
-        showBarrier(edge.points[1], to, reason)
-        return
-      }
-    }
     if (to === from) return
     setBarrier(null)
     if (sound) void playSound('step')
@@ -240,7 +230,7 @@ export function DynamicMap({ tree, progress, avatar, avatarControl, onEnter, bus
           style={worldPosition(label)}><b>{String(i + 1).padStart(2, '0')}</b><span>{title}</span></div>)}
         {nodes.map((node) => {
           const found = node.artifactId ? stations.get(node.artifactId) : undefined
-          const locked = found ? Boolean(found.lock) : Boolean(islandLock(node.island))
+          const locked = Boolean(found?.lock)
           const done = Boolean(found?.completed)
           const active = !journey && selected === node.id
           return <button key={node.id} id={`station-${node.id}`} type="button" data-map-control="" data-station={node.id}
@@ -274,6 +264,7 @@ export function DynamicMap({ tree, progress, avatar, avatarControl, onEnter, bus
         <div className="station-heading"><span>{heading}</span>{station && <span>{kindLabel[station.artifact.kind]}</span>}</div>
         <h2>{station ? station.artifact.title : topic?.title ?? tree.title}</h2>
         <p>{station ? `Isla ${station.topicIndex + 1} · ${station.topic.title}` : tree.topics.length ? 'Esta isla todavía no tiene puestos.' : 'Esta asignatura todavía no tiene islas.'}</p>
+        {lock && <p className="station-lock"><Lock aria-hidden="true" /> {lock}</p>}
         {station && (lock
           ? <button className="button station-entry" type="button" onClick={() => enterStation(selected)}>Entrar a la sala <Lock aria-hidden="true" /></button>
           : <a className="button station-entry primary" href={current ? href(current) : undefined} onClick={(event) => {

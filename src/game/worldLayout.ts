@@ -2,9 +2,9 @@
 // grafo de vecinos). Determinista: la forma sale de hash(subject.id) y el bioma de cada isla de hash(topic.id).
 // Todo puro y en enteros, sin canvas: el dibujo vive en overworldArt.ts y la cámara en mapViewport.ts.
 import type { ArtifactKind, SubjectTree } from '../types/db.ts'
-import type { Direction } from './mapRoutes.ts'
 import { sortedTopics, stationLabel } from './worldRules.ts'
 
+export type Direction = 'up' | 'right' | 'down' | 'left'
 export type Point = { x: number; y: number }
 export type Rect = { left: number; top: number; right: number; bottom: number }
 export type Biome = 'amber' | 'moss' | 'violet' | 'coral' | 'slate'

@@ -49,14 +49,14 @@ async function acceso() {
         h('button', { onclick: async () => { const motivo = await back.loginAuth0(); if (motivo) pintar(u, motivo); } }, 'Entrar con Auth0')];
       else if (!u.role) partes = [h('p', {}, `Hola, ${u.name}. Esta cuenta todavía no tiene rol.`),
         h('button', { class: 'primario', onclick: () => intentar(() => back.elegirRol('teacher')) }, 'Soy profe'),
-        h('a', { href: '/join', target: '_top' }, 'Soy alumno: ir a jugar')];
+        h('a', { href: '/', target: '_top' }, 'Soy alumno: ir a jugar')];
       else partes = [h('p', { class: 'aviso-acceso' }, `Has entrado como alumno (${u.name}). El editor es solo para profes: entra con una cuenta de profe.`),
         h('button', { class: 'primario', onclick: async () => { await back.salir(); pintar(null); } }, 'Cambiar de cuenta'),
-        h('a', { href: '/join', target: '_top' }, 'Ir a jugar')];
+        h('a', { href: '/', target: '_top' }, 'Ir a jugar')];
       caja.replaceChildren(h('div', { class: 'acceso-caja' },
         h('strong', { class: 'acceso-marca' }, 'Editor de contenidos'),
         h('h1', { id: 'acceso-titulo' }, 'Entra como profe'),
-        h('p', { class: 'ayuda' }, 'Tus asignaturas, temas y artifacts se guardan en el servidor. Cada tema es una isla del archipiélago de tus alumnos.'),
+        h('p', { class: 'ayuda' }, 'El contenido de cada nivel se guarda en el servidor. Cada tema es una isla del archipiélago de tus alumnos y cada nivel, un puesto.'),
         h('div', { class: 'acceso-botones' }, partes),
         error && h('p', { class: 'error-api', role: 'alert' }, error)));
     };
@@ -65,10 +65,15 @@ async function acceso() {
 }
 const usuario = await acceso();
 
-// Asignaturas del profe con sus temas y artifacts, tal y como los da el back (public/aula/datos.js).
-let datos = { subjects: [] };
+// El editor abre un nivel de una asignatura: ?subject=sub_…&artifact=art_… (lo pone el menú del profe).
+// El árbol (temas y niveles, sin document) es el de GET /subjects/{id}; el document de cada nivel se pide
+// al abrirlo (GET /artifacts/{id}) y se guarda en el propio nodo del árbol.
+const parametros = new URLSearchParams(location.search);
+const subjectId = parametros.get('subject');
+let asig = null;
 let errorCarga = '';
-try { datos = await back.cargarDatos(); } catch (e) { errorCarga = e.message; }
+if (!subjectId) errorCarga = 'Abre el editor desde el menú del profe: elige un nivel y pulsa «Editar contenido».';
+else try { asig = await back.asignatura(subjectId); } catch (e) { errorCarga = e.message; }
 
 // Guardado del documento: con debounce, un PUT por artifact cambiado. El deshacer sigue siendo local.
 const pendientes = new Map(); // id → artifact con cambios sin guardar
@@ -110,14 +115,35 @@ function avisar(texto) {
 }
 async function intentar(fn) { try { return await fn(); } catch (e) { avisar(e.message); return null; } }
 
-const todosTemas = () => datos.subjects.flatMap((s) => s.topics);
+const todosTemas = () => asig?.topics ?? [];
 const buscarArt = (id) => {
   for (const t of todosTemas()) { const a = t.artifacts.find((x) => x.id === id); if (a) return { tema: t, art: a }; }
   return {};
 };
+// Un document sin pantallas (el back crea así los niveles sin plantilla) se abre con una pantalla con el título.
+function abrible(d) {
+  if (!d.screens?.length) d.screens = [{ id: 's1', layout: 'simple', objects: [{ id: 'h1', type: 'title', zone: 'main', content: d.title }], steps: [], rules: [] }];
+  return d;
+}
+/** Pide el document del nivel si todavía no lo tiene. */
+async function cargarDoc(id) {
+  const a = buscarArt(id).art;
+  if (!a || a.document) return a;
+  const r = await back.artifact(id);
+  a.document = abrible(r.document);
+  return a;
+}
+// La URL de la página (fuera del iframe) dice qué nivel está abierto: recargar vuelve a él.
+function recordarNivel(id) {
+  try { top.history.replaceState(null, '', `/editor?subject=${encodeURIComponent(subjectId)}&artifact=${encodeURIComponent(id)}`); } catch { /* sin acceso a la página */ }
+}
 
 // ---------- estado del editor ----------
-let artId = todosTemas()[0]?.artifacts[0]?.id ?? null;
+let artId = parametros.get('artifact') ?? todosTemas()[0]?.artifacts[0]?.id ?? null;
+if (artId && asig) {
+  try { if (!(await cargarDoc(artId))) { errorCarga = 'Ese nivel ya no está en la asignatura: elige otro.'; artId = null; } }
+  catch (e) { errorCarga = e.message; artId = null; }
+}
 let pi = 0; // pantalla
 let paso = 0; // 0 = estado inicial (modo grabación)
 let objSel = null;
@@ -237,146 +263,56 @@ function refrescar({ inspector = true } = {}) {
   if (modoLienzo === 'editor') sincronizarPlayer();
 }
 
+// Panel izquierdo: la asignatura y sus niveles por isla, para cambiar de nivel sin salir del editor.
+// Crear, ordenar, mover y borrar temas y niveles (y sus prerrequisitos) se hace en el menú del profe.
 function pintarArbol() {
   const raiz = $('#arbol');
+  const s = asig;
+  const menu = s ? `/profe/${encodeURIComponent(s.id)}` : '/profe';
   raiz.replaceChildren(
-    ...(errorCarga ? [h('p', { class: 'error-carga', role: 'alert' }, `No se han podido cargar tus asignaturas. ${errorCarga}`)] : []),
-    ...datos.subjects.map((s) => h('div', { class: 'asig' },
-      h('div', { class: 'asig-cab' }, h('span', {}, '📚'), h('span', { class: 'nombre' }, s.title),
-        h('button', { class: 'mini', title: 'Renombrar asignatura', onclick: () => renombrar(s, back.editarAsignatura) }, '✎'),
-        h('button', { class: 'mini', title: 'Borrar asignatura', onclick: () => borrarAsig(s) }, '🗑')),
-      h('div', { class: 'codigo-union', title: 'Los alumnos entran en /join con este código' }, 'Código de clase: ', h('b', {}, s.join_code)),
+    h('a', { class: 'volver-menu', href: menu, target: '_top', onclick: () => volcar() }, '← Menú del profe'),
+    ...(errorCarga ? [h('p', { class: 'error-carga', role: 'alert' }, errorCarga)] : []),
+    ...(s ? [h('div', { class: 'asig' },
+      h('div', { class: 'asig-cab' }, h('span', {}, '📚'), h('span', { class: 'nombre' }, s.title)),
+      h('div', { class: 'codigo-union', title: 'Los alumnos entran en la portada con este código' }, 'Código de clase: ', h('b', {}, s.join_code)),
       h('a', { class: 'btn-mapa', href: `/w/${s.id}`, target: '_blank', rel: 'noopener', title: 'Abre el mapa de los alumnos (tú no tienes bloqueos)' },
-        '🏝 Ver archipiélago', h('small', {}, `${s.topics.length} ${s.topics.length === 1 ? 'isla' : 'islas'} · ${s.topics.reduce((n, t) => n + t.artifacts.length, 0)} puestos`)),
+        '🏝 Ver archipiélago', h('small', {}, `${s.topics.length} ${s.topics.length === 1 ? 'isla' : 'islas'} · ${s.topics.reduce((n, t) => n + t.artifacts.length, 0)} niveles`)),
       s.topics.map((t, ti) => h('div', { class: 'tema' },
-        h('div', { class: 'fila fila-tema', title: `Isla ${ti + 1} del mapa` }, h('span', { class: 'nombre' }, t.title), h('span', { class: 'acc' },
-          h('button', { title: 'Subir', onclick: () => mover(s.topics, ti, -1, (ids) => back.ordenarTemas(s.id, ids)) }, '↑'),
-          h('button', { title: 'Renombrar', onclick: () => renombrar(t, back.editarTema) }, '✎'),
-          h('button', { title: 'Borrar tema', onclick: () => borrarTema(s, t) }, '🗑'))),
+        h('div', { class: 'fila fila-tema', title: `Isla ${ti + 1} del mapa` }, h('span', { class: 'nombre' }, `${ti + 1}. ${t.title}`)),
         t.artifacts.map((a, ai) => h('div', { class: `fila fila-art ${a.id === artId ? 'sel' : ''}`, onclick: () => seleccionarArt(a.id) },
-          h('span', { class: 'nombre', title: a.title }, a.title),
-          a.prerequisite_ids.length ? h('span', { class: 'chip prerreq', title: `Exige ${a.prerequisite_ids.length} artifact(s) antes` }, `🔗${a.prerequisite_ids.length}`) : null,
-          h('span', { class: `chip ${a.kind}` }, a.kind === 'theory' ? 'teoría' : 'práctica'),
-          h('span', { class: 'acc' },
-            h('button', { title: 'Subir', onclick: (e) => { e.stopPropagation(); mover(t.artifacts, ai, -1, (ids) => back.ordenarArtifacts(t.id, ids)); } }, '↑'),
-            h('button', { title: 'Prerrequisitos y tema', onclick: (e) => { e.stopPropagation(); panelAjustes(s, t, a); } }, '🔗'),
-            h('button', { title: 'Duplicar', onclick: (e) => { e.stopPropagation(); duplicarArt(t, a); } }, '⧉'),
-            h('button', { title: 'Borrar', onclick: (e) => { e.stopPropagation(); borrarArt(t, a); } }, '🗑')))),
-        h('div', { class: 'anadir', onclick: () => galeria(t) }, '+ Artifact'))),
-      h('div', { class: 'anadir', style: 'padding-left:6px', onclick: () => nuevoTema(s) }, '+ Tema (isla nueva)'))),
-    h('div', { class: 'anadir anadir-asig', onclick: nuevaAsig }, '+ Asignatura'));
+          h('span', { class: 'nombre', title: a.title }, `${ti + 1}-${ai + 1} ${a.title}`),
+          a.prerequisite_ids.length ? h('span', { class: 'chip prerreq', title: `Exige ${a.prerequisite_ids.length} nivel(es) antes; se cambia en el menú del profe` }, `🔗${a.prerequisite_ids.length}`) : null,
+          h('span', { class: `chip ${a.kind}` }, a.kind === 'theory' ? 'teoría' : 'práctica'))),
+        h('div', { class: 'anadir', onclick: () => galeria(t) }, '+ Nivel'))),
+      h('p', { class: 'ayuda ayuda-menu' }, 'Los temas, el orden y los prerrequisitos se cambian en el menú del profe.'))] : []));
 }
 
-// Prerrequisitos (otros artifacts de la misma asignatura) y tema del artifact. Los errores 422 se ven aquí.
-function panelAjustes(s, t, a) {
-  const marcados = new Set(a.prerequisite_ids);
-  const tema = h('select', {}, s.topics.map((x, i) => h('option', { value: x.id, selected: x.id === t.id }, `Isla ${i + 1} · ${x.title}`)));
-  const error = h('p', { class: 'error-api', role: 'alert' });
-  const boton = h('button', { class: 'primario', onclick: async () => {
-    boton.disabled = true; error.textContent = '';
-    // Este PUT ya lleva el documento: si tenía cambios sin guardar, van con él.
-    const pendiente = pendientes.delete(a.id);
-    try {
-      let r = await back.guardarArtifact(a.id, a.document, [...marcados]);
-      if (tema.value !== t.id) {
-        r = await back.moverArtifact(a.id, tema.value);
-        t.artifacts.splice(t.artifacts.indexOf(a), 1);
-        s.topics.find((x) => x.id === tema.value).artifacts.push(a);
-      }
-      Object.assign(a, { title: r.title, kind: r.kind, topic_id: r.topic_id, prerequisite_ids: r.prerequisite_ids });
-      cerrarModal(); refrescar();
-    } catch (e) { if (pendiente) guardar(a); error.textContent = e.message; boton.disabled = false; }
-  } }, 'Guardar');
-  abrirModal(`Ajustes de «${a.title}»`, h('div', { class: 'ajustes' },
-    h('label', {}, 'Tema (isla del mapa)', tema),
-    h('div', { class: 'prerreqs' },
-      h('strong', {}, 'Prerrequisitos'),
-      h('p', { class: 'ayuda' }, 'El alumno no podrá entrar en este puesto hasta completar los que marques. Además, cada isla se abre al completar la anterior.'),
-      s.topics.map((x, i) => {
-        const otros = x.artifacts.filter((o) => o.id !== a.id);
-        return otros.length ? h('fieldset', {}, h('legend', {}, `Isla ${i + 1} · ${x.title}`), otros.map((o) => h('label', { class: 'check' },
-          h('input', { type: 'checkbox', checked: marcados.has(o.id), onchange: (e) => { if (e.target.checked) marcados.add(o.id); else marcados.delete(o.id); } }), o.title))) : null;
-      })),
-    error,
-    h('div', { class: 'botones' }, h('button', { onclick: cerrarModal }, 'Cancelar'), boton)));
-}
-
-async function nuevaAsig() {
-  const n = prompt('Nombre de la asignatura')?.trim();
-  if (!n) return;
-  const r = await intentar(() => back.crearAsignatura(n));
-  if (r) { datos.subjects.unshift({ ...r, topics: [] }); errorCarga = ''; refrescar(); }
-}
-async function borrarAsig(s) {
-  if (!confirm(`¿Borrar la asignatura «${s.title}» con todos sus temas, artifacts y el progreso de sus alumnos?`)) return;
-  try { await back.borrarAsignatura(s.id); } catch (e) { return avisar(e.message); }
-  datos.subjects.splice(datos.subjects.indexOf(s), 1);
-  for (const a of s.topics.flatMap((t) => t.artifacts)) pendientes.delete(a.id);
-  if (!buscarArt(artId).art) artId = todosTemas().flatMap((x) => x.artifacts)[0]?.id ?? null;
+async function seleccionarArt(id) {
+  if (id !== artId && !(await intentar(() => cargarDoc(id)))) return;
+  descartarPropuesta(false); artId = id; pi = 0; paso = 0; objSel = null; recordarNivel(id);
+  if (modoLienzo !== 'editor') alternarPrueba();
   refrescar(); iniciarPlayer();
 }
-async function nuevoTema(s) {
-  const n = prompt('Nombre del tema (será una isla nueva del mapa)')?.trim();
-  if (!n) return;
-  const r = await intentar(() => back.crearTema(s.id, n));
-  if (r) { s.topics.push({ ...r, artifacts: [] }); refrescar(); }
-}
-async function borrarTema(s, t) {
-  if (!confirm(`¿Borrar el tema «${t.title}» y sus artifacts?`)) return;
-  try { await back.borrarTema(t.id); } catch (e) { return avisar(e.message); }
-  s.topics.splice(s.topics.indexOf(t), 1);
-  for (const a of t.artifacts) pendientes.delete(a.id);
-  if (!buscarArt(artId).art) artId = todosTemas().flatMap((x) => x.artifacts)[0]?.id ?? null;
-  refrescar(); iniciarPlayer();
-}
-async function renombrar(x, editar) {
-  const n = prompt('Nuevo nombre', x.title)?.trim();
-  if (!n || n === x.title) return;
-  const r = await intentar(() => editar(x.id, { title: n }));
-  if (r) { x.title = r.title; refrescar(); }
-}
-async function mover(lista, i, d, ordenar) {
-  const j = i + d; if (j < 0 || j >= lista.length) return;
-  [lista[i], lista[j]] = [lista[j], lista[i]]; refrescar();
-  if (!(await intentar(() => ordenar(lista.map((x) => x.id))))) { [lista[i], lista[j]] = [lista[j], lista[i]]; refrescar(); }
-}
-function seleccionarArt(id) { descartarPropuesta(false); artId = id; pi = 0; paso = 0; objSel = null; if (modoLienzo !== 'editor') alternarPrueba(); refrescar(); iniciarPlayer(); }
-async function duplicarArt(t, a) {
-  const copia = structuredClone(a.document); copia.id = uid('art'); copia.title = `${a.title} (copia)`;
-  const r = await intentar(() => back.crearArtifact(t.id, copia, a.prerequisite_ids));
-  if (!r) return;
-  // El back lo pone al final: se recoloca justo detrás del original.
-  t.artifacts.splice(t.artifacts.indexOf(a) + 1, 0, r);
-  await intentar(() => back.ordenarArtifacts(t.id, t.artifacts.map((x) => x.id)));
-  seleccionarArt(r.id);
-}
-async function borrarArt(t, a) {
-  if (!confirm(`¿Borrar «${a.title}»?`)) return;
-  try { await back.borrarArtifact(a.id); } catch (e) { return avisar(e.message); }
-  t.artifacts.splice(t.artifacts.indexOf(a), 1);
-  pendientes.delete(a.id);
-  for (const x of todosTemas().flatMap((y) => y.artifacts)) x.prerequisite_ids = x.prerequisite_ids.filter((p) => p !== a.id);
-  if (a.id === artId) artId = todosTemas().flatMap((x) => x.artifacts)[0]?.id ?? null;
-  refrescar(); iniciarPlayer();
-}
-/** Crea el artifact en el back (plantilla, lienzo en blanco o propuesta de la IA) y lo abre. */
+/** Crea el nivel en el back (plantilla, lienzo en blanco o propuesta de la IA) y lo abre. */
 export async function anadirArtifact(tema, documento) {
-  if (!tema) return avisar('Crea antes un tema donde poner el artifact.');
+  if (!tema) return avisar('Crea antes un tema en el menú del profe.');
   documento.id = uid('art');
   const r = await intentar(() => back.crearArtifact(tema.id, documento));
   if (!r) return;
-  tema.artifacts.push(r); seleccionarArt(r.id);
+  const { document, ...nodo } = r;
+  tema.artifacts.push({ ...nodo, document: abrible(document), progress: null, locked: false });
+  seleccionarArt(r.id);
 }
 
 function galeria(tema) {
   const vacio = () => ({
-    format: FORMATO, id: '', title: 'Nuevo artifact', kind: 'theory', concepts: [], language: 'python', completion: 'all_screens', hints: [],
-    screens: [{ id: 's1', layout: 'simple', objects: [{ id: 'h1', type: 'title', zone: 'main', content: 'Nuevo artifact' }], steps: [], rules: [] }],
+    format: FORMATO, id: '', title: 'Nuevo nivel', kind: 'theory', concepts: [], language: 'python', completion: 'all_screens', hints: [],
+    screens: [{ id: 's1', layout: 'simple', objects: [{ id: 'h1', type: 'title', zone: 'main', content: 'Nuevo nivel' }], steps: [], rules: [] }],
   });
   const pedido = h('textarea', { rows: 2, placeholder: 'Ej.: una traza de un bucle que cuente los pares de una lista, con una pregunta a mitad' });
   const crearIA = () => { const t = pedido.value.trim(); if (!t) return pedido.focus(); cerrarModal(); ia.crear(tema, t); };
   pedido.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); crearIA(); } };
-  abrirModal(`Nuevo artifact en «${tema.title}»`, h('div', { class: 'galeria' },
+  abrirModal(`Nuevo nivel en «${tema.title}»`, h('div', { class: 'galeria' },
     h('div', { class: 'crear-ia' }, h('strong', {}, '✦ Descríbelo y la IA lo crea'), pedido,
       h('div', { class: 'botones' }, h('button', { class: 'ia', onclick: crearIA }, 'Crear con IA'), h('span', { class: 'ayuda' }, 'Verás la propuesta en el lienzo antes de añadirla.'))),
     h('div', { class: 'galeria-sep' }, 'o empieza desde una plantilla'),
@@ -386,7 +322,7 @@ function galeria(tema) {
 
 function pintarPantallas() {
   const c = $('#pantallas');
-  if (!doc()) return c.replaceChildren(h('span', { class: 'vacio' }, 'Crea o elige un artifact en el árbol.'));
+  if (!doc()) return c.replaceChildren(h('span', { class: 'vacio' }, 'Elige un nivel en la lista de la izquierda.'));
   c.replaceChildren(
     ...docVisible().screens.map((s, i) => h('button', { class: `pest mini ${i === pi ? 'activa' : ''}`, onclick: () => { pi = i; paso = 0; objSel = null; refrescar(); } }, `Pantalla ${i + 1}`, h('span', { class: 'ayuda' }, ` · ${s.layout}`))),
     h('button', { class: 'mini', title: 'Añadir pantalla', onclick: () => ejecutar('add_screen', (d) => { d.screens.splice(pi + 1, 0, { id: idLibre(d, 's'), layout: 'simple', objects: [], steps: [], rules: [] }); pi++; paso = 0; }) }, '+ Pantalla'),

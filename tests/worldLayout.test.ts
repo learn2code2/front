@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import type { ArtifactKind, DbArtifact, SubjectTree } from '../src/types/db.ts'
+import type { ArtifactKind, ArtifactNode, SubjectTree } from '../src/types/db.ts'
 import { MOCK_JOIN_CODES, mockSubjectByJoinCode, setTemplateLoader } from '../src/services/worldMocks.ts'
 import { BIOMES, MAX_STATIONS, SPRITES, buildWorldLayout, layoutRoute, mulberry32 } from '../src/game/worldLayout.ts'
 import type { Point, Rect, WorldLayout } from '../src/game/worldLayout.ts'
@@ -16,9 +16,9 @@ function randomTree(seed: number): SubjectTree {
   const subjectId = `sub_prueba${seed}`
   const topics = Array.from({ length: 1 + Math.floor(random() * 8) }, (_, t) => {
     const topicId = `top_${seed}_${t}`
-    const artifacts = Array.from({ length: Math.floor(random() * (MAX_STATIONS + 1)) }, (_, a): DbArtifact => ({
+    const artifacts = Array.from({ length: Math.floor(random() * (MAX_STATIONS + 1)) }, (_, a): ArtifactNode => ({
       id: `art_${seed}_${t}_${a}`, topic_id: topicId, position: a + 1, title: `Puesto ${t + 1}-${a + 1}`,
-      kind: (random() < .5 ? 'theory' : 'practice') as ArtifactKind, document: {}, prerequisite_ids: [],
+      kind: (random() < .5 ? 'theory' : 'practice') as ArtifactKind, prerequisite_ids: [], progress: null, locked: false,
     }))
     return { id: topicId, subject_id: subjectId, position: t + 1, title: `Isla ${t + 1}`, description: '', artifacts }
   })
@@ -75,7 +75,7 @@ test('cada isla dibuja como mucho 6 puestos y avisa del resto', () => {
   const tree = randomTree(4)
   const topic = tree.topics[0]
   topic.artifacts = Array.from({ length: 9 }, (_, a) => ({ ...topic.artifacts[0] ?? {
-    topic_id: topic.id, title: '', kind: 'theory' as const, document: {}, prerequisite_ids: [],
+    topic_id: topic.id, title: '', kind: 'theory' as const, prerequisite_ids: [], progress: null, locked: false,
   }, id: `art_extra_${a}`, position: a + 1 }))
   const warnings: unknown[] = []
   const warn = console.warn
