@@ -1,26 +1,55 @@
 // Única puerta a los datos del mundo (asignatura → islas → puestos) y al progreso del alumno.
-// Con USE_MOCKS salen de worldMocks.ts y el progreso vive en localStorage; sin ellos, del back.
-import type { DbProgress, SubjectTree } from '../types/db.ts'
+// Sin mocks habla con el back a través del proxy /api del front (con la cookie de sesión).
+// Con VITE_USE_MOCKS=true (y en los tests de node) salen de worldMocks.ts y el progreso vive en localStorage.
+import type { DbProgress, SubjectSummary, SubjectTree } from '../types/db.ts'
 import { artifactLock, completedIds } from '../game/worldRules.ts'
 import { mockSubjectById, mockSubjectByJoinCode } from './worldMocks.ts'
 
-export const USE_MOCKS = true
+// En node (tests) no existe import.meta.env: solo lo rellena Vite. El cast evita depender de los
+// tipos de vite/client, que el proyecto de los tests no carga.
+const env = (import.meta as { env?: Record<string, string | undefined> }).env
+export const USE_MOCKS = env ? env.VITE_USE_MOCKS === 'true' : true
 const MOCK_DELAY_MS = 150
 
 const storageKey = (subjectId: string) => `code2escape:v1:progress:${subjectId}`
-// En node (tests) no existe import.meta.env: solo lo rellena Vite. El cast evita depender de los
-// tipos de vite/client, que el proyecto de los tests no carga.
-const env = () => (import.meta as { env?: Record<string, string | undefined> }).env
-const apiUrl = () => env()?.VITE_API_URL ?? 'http://localhost:8000'
 const wait = () => new Promise((resolve) => setTimeout(resolve, MOCK_DELAY_MS))
 
-export const normalizeJoinCode = (raw: string) => raw.trim().toUpperCase()
-
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${apiUrl()}${path}`, { credentials: 'include', ...init })
-  if (!response.ok) throw new Error(`El servidor respondió ${response.status} en ${path}.`)
-  return response.json() as Promise<T>
+/** Como el back: sin espacios, en mayúsculas y con el guion si se escribe "PRG4K7". */
+export function normalizeJoinCode(raw: string) {
+  const code = raw.trim().toUpperCase().replace(/\s+/g, '')
+  return code.length === 6 && !code.includes('-') ? `${code.slice(0, 3)}-${code.slice(3)}` : code
 }
+
+/** Error del back: status HTTP y el código de FastAPI (detail), p. ej. 409 "artifact_locked". */
+export class ApiError extends Error {
+  status: number
+  code: string
+  constructor(status: number, code: string, path: string) {
+    super(`El servidor respondió ${status} (${code}) en ${path}.`)
+    this.status = status
+    this.code = code
+  }
+}
+
+// Los 422 de validación de FastAPI traen una lista; los del back, un texto.
+function detailOf(body: unknown) {
+  const detail = (body as { detail?: unknown } | null)?.detail
+  if (typeof detail === 'string') return detail
+  if (Array.isArray(detail)) return detail.map((item: { msg?: string }) => item.msg ?? '').join('; ')
+  return ''
+}
+
+export async function request<T>(path: string, { method = 'GET', body }: { method?: string; body?: unknown } = {}): Promise<T> {
+  const response = await fetch(`/api${path}`, {
+    method, credentials: 'same-origin',
+    headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  if (!response.ok) throw new ApiError(response.status, detailOf(await response.json().catch(() => null)), path)
+  return (response.status === 204 ? undefined : await response.json()) as T
+}
+
+const segment = encodeURIComponent
 
 function isProgress(entry: unknown): entry is DbProgress {
   if (!entry || typeof entry !== 'object') return false
@@ -29,18 +58,19 @@ function isProgress(entry: unknown): entry is DbProgress {
     && typeof attempts === 'number' && (completed_at === null || typeof completed_at === 'string')
 }
 
-// Guardado como objeto { [artifact.id]: DbProgress }.
+// Guardado como objeto { [artifact.id]: DbProgress }. Lo guardado antes de existir state lo recibe a null.
 function storedProgress(subjectId: string): Record<string, DbProgress> {
   try {
     const data: unknown = JSON.parse(localStorage.getItem(storageKey(subjectId)) ?? '{}')
     if (!data || typeof data !== 'object' || Array.isArray(data)) return {}
-    return Object.fromEntries(Object.entries(data).filter(([id, entry]) => isProgress(entry) && entry.artifact_id === id))
+    return Object.fromEntries(Object.entries(data).filter(([id, entry]) => isProgress(entry) && entry.artifact_id === id)
+      .map(([id, entry]: [string, DbProgress]) => [id, { ...entry, state: entry.state ?? null }]))
   } catch {
     return {}
   }
 }
 
-function saveProgress(subjectId: string, progress: Record<string, DbProgress>) {
+function storeProgress(subjectId: string, progress: Record<string, DbProgress>) {
   try {
     localStorage.setItem(storageKey(subjectId), JSON.stringify(progress))
   } catch {
@@ -48,7 +78,7 @@ function saveProgress(subjectId: string, progress: Record<string, DbProgress>) {
   }
 }
 
-/** Árbol de la asignatura con ese código de acceso, o null si no existe. */
+/** Matricula al alumno en la asignatura con ese código y devuelve su árbol, o null si no existe. */
 export async function getSubjectByJoinCode(code: string): Promise<SubjectTree | null> {
   const normalized = normalizeJoinCode(code)
   if (!normalized) return null
@@ -56,44 +86,69 @@ export async function getSubjectByJoinCode(code: string): Promise<SubjectTree | 
     await wait()
     return mockSubjectByJoinCode(normalized)
   }
-  const response = await fetch(`${apiUrl()}/subjects/by-join-code/${encodeURIComponent(normalized)}`, { credentials: 'include' })
-  if (response.status === 404) return null
-  if (!response.ok) throw new Error(`El servidor respondió ${response.status} al buscar el código.`)
-  return response.json() as Promise<SubjectTree>
+  try {
+    const subject = await request<SubjectSummary>('/subjects/join', { method: 'POST', body: { code: normalized } })
+    return await getSubjectById(subject.id)
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null
+    throw error
+  }
 }
 
-/** Árbol de la asignatura con ese id, o null si no existe. */
+/** Árbol de la asignatura con ese id, o null si no existe. 401/403 llegan como ApiError. */
 export async function getSubjectById(id: string): Promise<SubjectTree | null> {
   if (USE_MOCKS) {
     await wait()
     return mockSubjectById(id)
   }
-  const response = await fetch(`${apiUrl()}/subjects/${encodeURIComponent(id)}`, { credentials: 'include' })
-  if (response.status === 404) return null
-  if (!response.ok) throw new Error(`El servidor respondió ${response.status} al buscar la asignatura.`)
-  return response.json() as Promise<SubjectTree>
+  try {
+    return await request<SubjectTree>(`/subjects/${segment(id)}/tree`)
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null
+    throw error
+  }
 }
 
 export async function getProgress(subjectId: string): Promise<DbProgress[]> {
-  if (!USE_MOCKS) return request(`/subjects/${encodeURIComponent(subjectId)}/progress`)
+  if (!USE_MOCKS) return request(`/subjects/${segment(subjectId)}/progress`)
   await wait()
   return Object.values(storedProgress(subjectId))
 }
 
+/** Guarda dónde lo dejó el alumno. La primera vez lo da por empezado (y el back comprueba los bloqueos: 409). */
+export async function saveProgress(subjectId: string, artifactId: string, state: Record<string, unknown> | null, newAttempt = false): Promise<DbProgress> {
+  if (!USE_MOCKS) return request(`/artifacts/${segment(artifactId)}/progress`, { method: 'PUT', body: { state, new_attempt: newAttempt } })
+  const stored = storedProgress(subjectId)
+  const previous = stored[artifactId]
+  stored[artifactId] = previous
+    ? { ...previous, state, attempts: previous.attempts + (newAttempt ? 1 : 0) }
+    : { artifact_id: artifactId, status: 'in_progress', attempts: 1, completed_at: null, state }
+  storeProgress(subjectId, stored)
+  return stored[artifactId]
+}
+
 /** Marca el artifact como completado si no está bloqueado. Repetirlo no cambia nada. */
 export async function completeArtifact(subjectId: string, artifactId: string): Promise<DbProgress[]> {
-  if (!USE_MOCKS) {
-    return request(`/subjects/${encodeURIComponent(subjectId)}/artifacts/${encodeURIComponent(artifactId)}/complete`, { method: 'POST' })
-  }
+  if (!USE_MOCKS) return request(`/artifacts/${segment(artifactId)}/complete`, { method: 'POST' })
   await wait()
   const stored = storedProgress(subjectId)
   const progress = Object.values(stored)
   const tree = await mockSubjectById(subjectId)
   if (!tree || completedIds(progress).has(artifactId) || artifactLock(tree, artifactId, progress)) return progress
   stored[artifactId] = {
-    artifact_id: artifactId, status: 'completed',
-    attempts: (stored[artifactId]?.attempts ?? 0) + 1, completed_at: new Date().toISOString(),
+    artifact_id: artifactId, status: 'completed', state: stored[artifactId]?.state ?? null,
+    attempts: stored[artifactId]?.attempts ?? 1, completed_at: new Date().toISOString(),
   }
-  saveProgress(subjectId, stored)
+  storeProgress(subjectId, stored)
   return Object.values(stored)
+}
+
+/** Motivo legible de un error del back al jugar (bloqueos, sesión, matrícula). */
+export function playErrorMessage(error: unknown) {
+  if (!(error instanceof ApiError)) return 'No se ha podido conectar con el servidor. Inténtalo de nuevo en un momento.'
+  if (error.code === 'artifact_locked') return 'Este puesto todavía está bloqueado: completa antes los puestos que pide.'
+  if (error.status === 401) return 'Tu sesión ha caducado. Vuelve a entrar con tu cuenta.'
+  if (error.code === 'not_a_member') return 'No estás en esta asignatura. Entra con el código que te ha dado tu profe.'
+  if (error.status === 404) return 'Ese puesto ya no existe: puede que tu profe lo haya borrado.'
+  return `El servidor no ha podido guardarlo (${error.code || error.status}).`
 }

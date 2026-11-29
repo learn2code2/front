@@ -48,9 +48,10 @@ function layoutScene(layout: WorldLayout): MapScene {
   }
 }
 
-export function DynamicMap({ tree, progress, avatar, avatarControl, onEnter, busy }: {
+// Con preview (el profe dueño mirando su asignatura) no hay bloqueos: puede entrar en cualquier puesto.
+export function DynamicMap({ tree, progress, avatar, avatarControl, onEnter, busy, preview = false, backLink }: {
   tree: SubjectTree; progress: DbProgress[]; avatar: Avatar; avatarControl: ReactNode
-  onEnter: (href: string, point: ScreenPoint | null) => void; busy: boolean
+  onEnter: (href: string, point: ScreenPoint | null) => void; busy: boolean; preview?: boolean; backLink?: ReactNode
 }) {
   const layout = useMemo(() => buildWorldLayout(tree), [tree])
   const scene = useMemo(() => layoutScene(layout), [layout])
@@ -61,13 +62,15 @@ export function DynamicMap({ tree, progress, avatar, avatarControl, onEnter, bus
   const focusOnArrival = useRef(false)
   const actor = useRef<ScreenPoint | null>(null)
   const attempts = useRef(0)
-  const stations = useMemo(() => new Map<string, Station>(worldStations(tree, progress).map((station) => [station.artifact.id, station])), [tree, progress])
+  const stations = useMemo(() => new Map<string, Station>(worldStations(tree, progress)
+    .map((station) => [station.artifact.id, preview ? { ...station, lock: null } : station])), [tree, progress, preview])
+  const islandLock = (island: number) => preview ? null : bridgeLock(tree, island, progress)
   const completed = completedIds(progress)
   const nodes = layout.nodes
   const [selected, setSelected] = useState(() => {
     const requested = new URLSearchParams(location.search).get('puesto')
     const node = nodes.find(({ id }) => id === requested)
-    return node && !bridgeLock(tree, node.island, progress) ? node.id : layout.start
+    return node && !islandLock(node.island) ? node.id : layout.start
   })
   const [journey, setJourney] = useState<Journey | null>(null)
   const [barrier, setBarrier] = useState<Barrier | null>(null)
@@ -88,7 +91,7 @@ export function DynamicMap({ tree, progress, avatar, avatarControl, onEnter, bus
   function enterStation(id: string) {
     const node = nodes.find((node) => node.id === id)
     if (!node?.artifactId) return
-    const reason = artifactLock(tree, node.artifactId, progress)
+    const reason = preview ? null : artifactLock(tree, node.artifactId, progress)
     if (reason) showBarrier(node.pedestal, id, reason)
     else {
       if (sound) void playSound('enter')
@@ -102,7 +105,7 @@ export function DynamicMap({ tree, progress, avatar, avatarControl, onEnter, bus
     const island = (id: string) => nodes.find((node) => node.id === id)!.island
     for (const edge of edges) {
       const target = island(edge.to)
-      const reason = target > island(edge.from) ? bridgeLock(tree, target, progress) : null
+      const reason = target > island(edge.from) ? islandLock(target) : null
       if (reason) {
         showBarrier(edge.points[1], to, reason)
         return
@@ -214,6 +217,8 @@ export function DynamicMap({ tree, progress, avatar, avatarControl, onEnter, bus
       <div className="cartridge-brand">
         <span className="brand-icon" aria-hidden="true">[2]</span>
         <div><strong>Code2Escape</strong><h1>{tree.title}</h1></div>
+        {preview && <span className="cartridge-preview" title="Eres el profe de esta asignatura: no tienes bloqueos">Vista del profe · sin bloqueos</span>}
+        {backLink}
       </div>
       <div className="cartridge-progress">
         <span>{finished}/{playable.length} puestos</span>
@@ -235,7 +240,7 @@ export function DynamicMap({ tree, progress, avatar, avatarControl, onEnter, bus
           style={worldPosition(label)}><b>{String(i + 1).padStart(2, '0')}</b><span>{title}</span></div>)}
         {nodes.map((node) => {
           const found = node.artifactId ? stations.get(node.artifactId) : undefined
-          const locked = found ? Boolean(found.lock) : Boolean(bridgeLock(tree, node.island, progress))
+          const locked = found ? Boolean(found.lock) : Boolean(islandLock(node.island))
           const done = Boolean(found?.completed)
           const active = !journey && selected === node.id
           return <button key={node.id} id={`station-${node.id}`} type="button" data-map-control="" data-station={node.id}

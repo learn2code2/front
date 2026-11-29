@@ -91,3 +91,14 @@ a.world-post:active { translate: 2px 2px; box-shadow: 2px 2px 0 var(--ink) }
 .world-post svg { width: 20px; height: 20px }
 .world-post[data-state="completed"] svg { color: #2f7a5b }
 @media (max-width: 720px) { .world-stations .room-back span { display: none } }
+
+/* Sesión antes del código: login demo / Auth0, elegir rol y quién ha entrado. */
+.join-session-text { margin: 0; color: var(--desk); font: 600 14px/1.45 var(--heading) }
+.join-submit { display: inline-flex; align-items: center; justify-content: center; gap: 8px }
+.join-submit svg { width: 18px; height: 18px }
+.join-link { text-decoration: none }
+.join-wide { justify-content: center; font-family: var(--heading); letter-spacing: 0 }
+.join-login { font-family: var(--heading); letter-spacing: 0 }
+.join-who { display: flex; align-items: center; gap: 8px; margin: -6px 2px 0; color: var(--mint); font: 600 13px var(--heading) }
+.join-who svg { width: 16px; height: 16px }
+.join-who button { margin-left: auto; padding: 2px 4px; background: none; border: 0; color: var(--signal); font: 600 13px var(--heading); text-decoration: underline }

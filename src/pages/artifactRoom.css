@@ -21,3 +21,4 @@
 .artifact-done svg { width: 18px; height: 18px }
 .artifact-done .button { margin-left: auto }
 @media (max-width: 720px) { .artifact-topic, .room-kind-badge { display: none } }
+.artifact-error { background: #f6dcd2; color: #6a2b20 }

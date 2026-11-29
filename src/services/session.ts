@@ -1,0 +1,51 @@
+// Sesión del usuario en el back: la cookie la pone el back a través del proxy /api.
+// Login demo (usuarios del seed, sin Auth0) o con Auth0; el rol se elige una vez.
+import type { Role, User } from '../types/db.ts'
+import { ApiError, request } from './worldApi.ts'
+
+export const DEMO_STUDENTS = [
+  { id: 'usr_demostudent1', label: 'Alumno demo 1' },
+  { id: 'usr_demostudent2', label: 'Alumno demo 2' },
+] as const
+
+/** El usuario de la sesión, o null si no hay. */
+export async function me(): Promise<User | null> {
+  try {
+    return await request<User>('/auth/me')
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) return null
+    throw error
+  }
+}
+
+export const demoLogin = (userId: string) => request<User>('/auth/demo', { method: 'POST', body: { user_id: userId } })
+export const chooseRole = (role: Role) => request<User>('/auth/role', { method: 'POST', body: { role } })
+
+/** Cierra la sesión sin seguir la redirección del back (a Auth0 o a la portada). */
+export async function logout() {
+  await fetch('/api/auth/logout', { credentials: 'same-origin', redirect: 'manual' })
+}
+
+// Al volver de Auth0 el back lleva a /role o a /home: ahí se retoma la página desde la que se entró.
+const returnKey = 'code2escape:v1:after-login'
+export function afterLogin() {
+  try {
+    return sessionStorage.getItem(returnKey) ?? '/join'
+  } catch {
+    return '/join'
+  }
+}
+
+/** Va al login de Auth0 si el back lo tiene configurado; si no, devuelve el motivo. */
+export async function auth0Login(returnTo: string): Promise<string | null> {
+  const probe = await fetch('/api/auth/login', { credentials: 'same-origin', redirect: 'manual' }).catch(() => null)
+  if (!probe) return 'No se ha podido conectar con el servidor.'
+  if (probe.type !== 'opaqueredirect') return probe.status === 503 ? 'El servidor todavía no tiene Auth0 configurado. Usa el login demo.' : `Auth0 no responde (${probe.status}).`
+  try {
+    sessionStorage.setItem(returnKey, returnTo)
+  } catch {
+    // Sin almacenamiento: al volver se va a /join.
+  }
+  location.assign('/api/auth/login')
+  return null
+}

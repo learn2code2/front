@@ -280,13 +280,40 @@ button.primario { box-shadow: 2px 2px 0 #0b1518; }
 .btn-mapa:hover { border-color: #f4b942 !important; }
 .chip.estacion { background: rgba(244,185,66,.18); color: #f4b942; }
 .fila-art.sel .chip.estacion { background: rgba(255,255,255,.2); color: #fff; }
-.mapa-juego { display: grid; gap: 12px; }
-.mapa-juego .isla { border: 1px solid var(--borde); border-radius: 4px; padding: 10px 12px; display: grid; gap: 8px; background: #fafbf6; }
 .isla-cab { display: flex; align-items: baseline; gap: 8px; }
 .isla-cab strong { font: 600 15px "Space Grotesk", sans-serif; }
 .isla-cab small { color: var(--suave); font: 400 10px "Silkscreen", monospace; }
-.mapa-juego .estacion { display: grid; grid-template-columns: 170px 1fr; gap: 10px; align-items: center; font-weight: 400; color: var(--texto); }
 .estacion-nombre { display: grid; }
 .estacion-nombre small { color: var(--suave); font-size: 11px; }
 .enlace-mapa { color: var(--acento-2); font-weight: 600; text-decoration: none; padding: 4px 0; }
-.mapa-juego .botones { display: flex; justify-content: flex-end; }
+
+/* Guardado en el back y avisos de error */
+.cab > .guardado { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 99px; border: 0; cursor: default; }
+.cab > .guardado.ok { color: #8ce99a; background: rgba(43,138,62,.18); }
+.cab > .guardado.guardando { color: #ffe08a; background: rgba(244,185,66,.16); }
+.cab > .guardado.error { color: #ffa8a8; background: rgba(224,49,49,.2); cursor: pointer; }
+.usuario { font-size: 12px; color: var(--oscuro-suave); }
+.aviso-api { position: fixed; z-index: 50; left: 50%; bottom: 20px; translate: -50% 0; max-width: min(560px, 90vw); padding: 10px 14px; background: var(--mal-suave); color: #6a2b20; border: 2px solid var(--mal); border-radius: 4px; font-weight: 600; box-shadow: 4px 4px 0 var(--oscuro); }
+.error-api:empty { display: none; }
+.error-api { margin: 0; padding: 8px 10px; background: var(--mal-suave); color: #6a2b20; border-left: 4px solid var(--mal); font-weight: 600; }
+.error-carga { margin: 6px; padding: 8px; color: #ffa8a8; font-size: 12px; }
+a.btn-mapa { text-decoration: none; padding: 6px 11px; border: 1px solid; border-radius: 4px; }
+.anadir-asig { padding-left: 6px; margin-top: 6px; border-top: 1px dashed var(--oscuro-3); }
+.chip.prerreq { color: #f4b942; }
+
+/* Ajustes de un artifact: tema y prerrequisitos */
+.ajustes { display: grid; gap: 14px; min-width: min(480px, 80vw); }
+.prerreqs { display: grid; gap: 8px; }
+.prerreqs fieldset { border: 1px solid var(--borde); border-radius: 4px; padding: 6px 10px 8px; display: grid; gap: 4px; }
+.prerreqs legend { font-size: 12px; font-weight: 700; color: var(--suave); }
+.ajustes .botones { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* Login del editor: tapa todo hasta que hay una sesión de profe */
+.acceso { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: var(--oscuro); }
+.acceso-caja { width: min(440px, 92vw); display: grid; gap: 12px; padding: 22px; background: var(--panel); border: 2px solid #000; box-shadow: 6px 6px 0 #f4b942; border-radius: 4px; }
+.acceso-marca { font: 400 12px "Silkscreen", monospace; color: var(--acento); }
+.acceso-caja h1 { margin: 0; font: 700 26px "Space Grotesk", sans-serif; }
+.acceso-botones { display: grid; gap: 8px; }
+.acceso-botones button { min-height: 42px; font-weight: 600; }
+.acceso-botones a { justify-self: center; color: var(--acento); font-weight: 600; }
+.aviso-acceso { margin: 0; padding: 8px 10px; background: #fff4d6; border-left: 4px solid #f4b942; font-weight: 600; }

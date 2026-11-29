@@ -163,3 +163,6 @@
 @media (prefers-reduced-motion: reduce) {
   .cartridge-node[aria-current], .cartridge-notice svg, .lock-shake { animation: none }
 }
+/* El profe dueño mirando su asignatura desde el editor. */
+.cartridge-preview { padding: 3px 7px; background: var(--cart-lime); color: var(--cart-ink); border: 2px solid var(--cart-ink); font: 10px var(--display); white-space: nowrap }
+.cartridge-back { padding: 3px 7px; color: var(--cart-ink); font: 700 12px var(--heading); white-space: nowrap }

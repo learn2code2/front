@@ -15,6 +15,21 @@ npm ci
 npm run dev
 ```
 
+### Con el back
+
+El editor (`/editor`), `/join` y los mundos de asignatura (`/w/:id`) hablan con el
+back (FastAPI) a través de `/api`: Vite hace de proxy al puerto 8000 sin el prefijo
+`/api` y con la cookie de sesión. Para otro puerto, `API_PROXY`:
+
+```sh
+API_PROXY=http://localhost:8001 npm run dev
+```
+
+Sin back, `VITE_USE_MOCKS=true npm run dev` usa las asignaturas de ejemplo
+(`SOLO-1`, `DUO-2`, `TRIO-3`, `CUATRO-4`) y guarda el progreso en el navegador.
+El profe entra al editor con el login demo (o Auth0), crea temas (cada tema es
+una isla) y da el código de clase a sus alumnos, que entran en `/join`.
+
 Abre [localhost:5173](http://localhost:5173/) para ver la carta de navegación
 a pantalla completa. WASD y las flechas mueven al personaje un puesto por
 pulsación. En móvil puedes tocar los puestos visibles o usar la cruceta. Pulsa

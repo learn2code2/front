@@ -26,7 +26,7 @@ async function tree(code: string) {
   assert.ok(found, `falta el mock ${code}`)
   return found
 }
-const done = (...ids: string[]): DbProgress[] => ids.map((artifact_id) => ({ artifact_id, status: 'completed', attempts: 1, completed_at: '2026-11-29T10:00:00.000Z' }))
+const done = (...ids: string[]): DbProgress[] => ids.map((artifact_id) => ({ artifact_id, status: 'completed', attempts: 1, completed_at: '2026-11-29T10:00:00.000Z', state: null }))
 const ids = (world: SubjectTree, topic: number) => sortedTopics(world).flatMap((island, index) => index === topic ? island.artifacts.map(({ id }) => id) : [])
 const upTo = (world: SubjectTree, topic: number) => world.topics.slice(0, topic).flatMap((_, index) => ids(world, index))
 
@@ -81,7 +81,7 @@ test('con progreso parcial la isla sigue cerrando el puente', async () => {
   assert.ok(!isBridgeOpen(world, 0, done(first)))
   assert.ok(!isArtifactUnlocked(world, ids(world, 1)[0], done(first)))
   // Un intento a medias no cuenta como completado.
-  const halfway: DbProgress[] = [{ artifact_id: second, status: 'in_progress', attempts: 2, completed_at: null }, ...done(first)]
+  const halfway: DbProgress[] = [{ artifact_id: second, status: 'in_progress', attempts: 2, completed_at: null, state: null }, ...done(first)]
   assert.ok(!isBridgeOpen(world, 0, halfway))
 })
 

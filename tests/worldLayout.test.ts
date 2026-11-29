@@ -43,7 +43,7 @@ function numbers(value: unknown, path = 'layout'): [string, number][] {
 test('los cuatro mocks y 50 árboles al azar dan layouts sin solapes', async () => {
   for (const tree of await trees()) {
     const layout = buildWorldLayout(tree)
-    assert.equal(layout.islands.length, tree.topics.length, tree.join_code)
+    assert.equal(layout.islands.length, tree.topics.length, tree.join_code ?? tree.id)
     layout.islands.forEach((island, i) => layout.islands.slice(i + 1).forEach((other, j) =>
       assert.ok(!overlaps(island.bounds, other.bounds), `${tree.join_code}: islas ${i + 1} y ${i + j + 2} se solapan`)))
     const boxes = layout.nodes.flatMap((node) => [
@@ -131,7 +131,7 @@ test('el grafo es conexo y se recorre con las cuatro direcciones', async () => {
 test('mismo árbol, mismo mapa', async () => {
   for (const tree of await trees()) {
     const first = buildWorldLayout(tree)
-    assert.deepEqual(buildWorldLayout(structuredClone(tree)), first, tree.join_code)
+    assert.deepEqual(buildWorldLayout(structuredClone(tree)), first, tree.join_code ?? tree.id)
     assert.deepEqual(JSON.parse(JSON.stringify(first)), first, `${tree.join_code}: el layout no es serializable`)
   }
 })

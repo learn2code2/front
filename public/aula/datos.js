@@ -1,71 +1,108 @@
-// Datos de la plataforma mientras no existe el back: asignatura → temas → artifacts,
-// y qué artifact aparece en cada estación del mapa del juego. Los comparten el editor
-// (public/aula/editor) y el juego (src/services/aula.ts), a través del localStorage.
-// Cuando exista la API (DATA_MODEL.md), estas funciones serán llamadas a ella.
-import { PLANTILLAS } from './examples/index.js';
+// Datos del editor en el back (feat/world-api): asignatura → temas (islas) → artifacts (puestos).
+// El navegador solo habla con el origen del front: Vite manda /api/* al back con la cookie de sesión.
+// El juego (src/services/worldApi.ts) lee lo mismo: cada tema que se crea aquí es una isla del mapa.
+export const cargarPlantilla = async (archivo) => (await fetch(new URL(`examples/${archivo}`, new URL('./', import.meta.url)))).json();
 
-export const CLAVE = 'mvp-editor.datos';
-export const CLAVE_MUNDO = 'aula:v1:mundo';
+/** Error del back: status HTTP y el código de FastAPI (detail), p. ej. 422 "prerequisite_cycle". */
+export class ErrorApi extends Error {
+  constructor(status, codigo) { super(mensajeError(status, codigo)); this.status = status; this.codigo = codigo; }
+}
 
-// Islas y estaciones del mapa. El juego escribe las reales en CLAVE_MUNDO al arrancar;
-// esto es solo por si el editor se abre suelto.
-export const MUNDO_POR_DEFECTO = [1, 2, 3].map((id) => ({
-  id, name: `Isla ${id}`,
-  rooms: [{ id: `${id}-1`, name: 'Teoría', kind: 'theory' }, { id: `${id}-2`, name: 'Taller', kind: 'practice' }, { id: `${id}-3`, name: 'Faro', kind: 'exam' }],
-}));
+// Los 422 de validación de FastAPI traen una lista; los del back, un texto.
+const detalle = (cuerpo) => typeof cuerpo?.detail === 'string' ? cuerpo.detail
+  : Array.isArray(cuerpo?.detail) ? cuerpo.detail.map((e) => `${(e.loc ?? []).slice(1).join('.')}: ${e.msg}`).join('; ') : '';
 
-// Qué artifact de ejemplo va en cada estación al empezar.
-const ESTACIONES_POR_DEFECTO = {
-  '1-1': 'art_traza_acumulador', '1-2': 'art_ordena', '1-3': 'art_hueco_run',
-  '2-1': 'art_pregunta', '2-2': 'art_bug', '2-3': 'art_burbuja',
-  '3-1': 'art_pila', '3-2': 'art_repaso', '3-3': 'art_traza_tabla',
+async function api(ruta, { metodo = 'GET', cuerpo } = {}) {
+  let r;
+  try {
+    r = await fetch(`/api${ruta}`, {
+      method: metodo, credentials: 'same-origin',
+      headers: cuerpo === undefined ? undefined : { 'content-type': 'application/json' },
+      body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
+    });
+  } catch { throw new ErrorApi(0, 'sin_conexion'); }
+  if (!r.ok) throw new ErrorApi(r.status, detalle(await r.json().catch(() => null)));
+  return r.status === 204 ? null : r.json();
+}
+
+const MENSAJES = {
+  sin_conexion: 'No hay conexión con el servidor.',
+  not_authenticated: 'La sesión ha caducado: vuelve a entrar.',
+  teacher_only: 'Solo un profe puede hacer esto.',
+  not_subject_teacher: 'Esta asignatura es de otro profe.',
+  subject_not_found: 'La asignatura ya no existe.',
+  topic_not_found: 'El tema ya no existe.',
+  artifact_not_found: 'El artifact ya no existe.',
+  prerequisite_not_found: 'Uno de los prerrequisitos ya no existe.',
+  prerequisite_other_subject: 'Los prerrequisitos tienen que ser de la misma asignatura.',
+  prerequisite_cycle: 'Esos prerrequisitos harían un círculo: un artifact acabaría exigiéndose a sí mismo.',
+  topic_other_subject: 'Solo se puede mover a un tema de la misma asignatura.',
+  ids_mismatch: 'El orden ha cambiado en otra pestaña: recarga el editor.',
+  demo_login_disabled: 'El login demo está desactivado en este servidor.',
+  role_already_set: 'Esta cuenta ya tiene un rol.',
 };
+// Lo que comprueba el back de un documento (app/world.py, document_fields).
+const DOCUMENTO = [
+  [/^format/, 'el formato tiene que ser «classroom-artifact/1»'],
+  [/^title/, 'el título no puede estar vacío'],
+  [/^kind/, 'el tipo tiene que ser teoría o práctica'],
+  [/^screens/, 'faltan las pantallas'],
+];
 
-const BASE = new URL('./', import.meta.url);
-export const cargarPlantilla = async (archivo) => (await fetch(new URL(`examples/${archivo}`, BASE))).json();
-
-export async function semilla() {
-  const docs = Object.fromEntries(await Promise.all(PLANTILLAS.map(async (p) => [p.archivo.replace('.json', ''), await cargarPlantilla(p.archivo)])));
-  const art = (nombre) => { const d = docs[nombre]; return { id: d.id, title: d.title, kind: d.kind, document: d }; };
-  return {
-    subjects: [{
-      id: 'sub_demo', title: 'Introducción a la programación', description: '', join_code: 'PRG-4K7',
-      topics: [
-        { id: 'top_bucles', title: 'Bucles y acumuladores', artifacts: ['traza-acumulador', 'explorable-suma', 'traza-tabla', 'ordena-codigo', 'completa-ejecuta', 'completa-hueco'].map(art) },
-        { id: 'top_listas', title: 'Listas y range', artifacts: ['pregunta', 'encuentra-bug', 'simula-burbuja', 'flashcards'].map(art) },
-        { id: 'top_funciones', title: 'Funciones', artifacts: ['pila-funciones'].map(art) },
-      ],
-      estaciones: { ...ESTACIONES_POR_DEFECTO },
-    }],
-  };
-}
-
-export const todosLosArtifacts = (datos) => datos.subjects.flatMap((s) => s.topics.flatMap((t) => t.artifacts.map((a) => ({ ...a, tema: t }))));
-
-/** Lee los datos guardados (o crea los de ejemplo). Completa lo que falte en datos antiguos. */
-export async function cargarDatos() {
-  let datos = null;
-  try { datos = JSON.parse(localStorage.getItem(CLAVE)); } catch { /* sin almacenamiento */ }
-  if (!datos?.subjects?.length) { datos = await semilla(); guardarDatos(datos); }
-  const s = datos.subjects[0];
-  if (!s.estaciones) {
-    const ids = new Set(todosLosArtifacts(datos).map((a) => a.id));
-    s.estaciones = Object.fromEntries(Object.entries(ESTACIONES_POR_DEFECTO).filter(([, id]) => ids.has(id)));
-    guardarDatos(datos);
+/** Error del back en castellano (los 422 de documento dicen qué falla). */
+export function mensajeError(status, codigo = '') {
+  if (MENSAJES[codigo]) return MENSAJES[codigo];
+  if (codigo.startsWith('invalid_document:')) {
+    const motivo = codigo.slice('invalid_document:'.length).trim();
+    return `El documento no es válido: ${DOCUMENTO.find(([re]) => re.test(motivo))?.[1] ?? motivo}.`;
   }
-  return datos;
+  if (status === 422) return `Datos no válidos: ${codigo || 'revisa los campos'}.`;
+  return `El servidor respondió ${status}${codigo ? ` (${codigo})` : ''}.`;
 }
 
-export function guardarDatos(datos) {
-  try { localStorage.setItem(CLAVE, JSON.stringify(datos)); } catch { /* sin almacenamiento */ }
+// ---------- sesión ----------
+export const DEMO_PROFE = 'usr_demoteacher';
+/** El usuario de la sesión, o null si no hay. */
+export async function sesion() {
+  try { return await api('/auth/me'); } catch (e) { if (e.status === 401) return null; throw e; }
+}
+export const loginDemo = (id) => api('/auth/demo', { metodo: 'POST', cuerpo: { user_id: id } });
+export const elegirRol = (rol) => api('/auth/role', { metodo: 'POST', cuerpo: { role: rol } });
+// Sin seguir la redirección del back (a Auth0 o a la portada): solo borra la cookie.
+export const salir = () => fetch('/api/auth/logout', { credentials: 'same-origin', redirect: 'manual' });
+/** Va al login de Auth0 si el back lo tiene configurado; si no, devuelve el motivo. */
+export async function loginAuth0() {
+  const r = await fetch('/api/auth/login', { credentials: 'same-origin', redirect: 'manual' }).catch(() => null);
+  if (!r) return MENSAJES.sin_conexion;
+  if (r.type !== 'opaqueredirect') return r.status === 503 ? 'El servidor todavía no tiene Auth0 configurado. Usa el login demo.' : `Auth0 no responde (${r.status}).`;
+  try { sessionStorage.setItem('code2escape:v1:after-login', '/editor'); } catch { /* al volver se va a /join */ }
+  top.location.assign('/api/auth/login');
+  return null;
 }
 
-export function leerMundo() {
-  try { return JSON.parse(localStorage.getItem(CLAVE_MUNDO)) ?? MUNDO_POR_DEFECTO; } catch { return MUNDO_POR_DEFECTO; }
-}
+// ---------- asignaturas, temas y artifacts ----------
+const id = encodeURIComponent;
+export const asignaturas = () => api('/subjects');
+export const arbol = (s) => api(`/subjects/${id(s)}/tree`);
+export const crearAsignatura = (title) => api('/subjects', { metodo: 'POST', cuerpo: { title } });
+export const editarAsignatura = (s, cambios) => api(`/subjects/${id(s)}`, { metodo: 'PATCH', cuerpo: cambios });
+export const borrarAsignatura = (s) => api(`/subjects/${id(s)}`, { metodo: 'DELETE' });
 
-/** El artifact asignado a una estación del mapa (o null: se juega el minijuego original). */
-export function artifactDeEstacion(datos, roomId) {
-  const id = datos.subjects[0]?.estaciones?.[roomId];
-  return id ? todosLosArtifacts(datos).find((a) => a.id === id) ?? null : null;
+export const crearTema = (s, title) => api(`/subjects/${id(s)}/topics`, { metodo: 'POST', cuerpo: { title } });
+export const editarTema = (t, cambios) => api(`/topics/${id(t)}`, { metodo: 'PATCH', cuerpo: cambios });
+export const borrarTema = (t) => api(`/topics/${id(t)}`, { metodo: 'DELETE' });
+export const ordenarTemas = (s, ids) => api(`/subjects/${id(s)}/topics/order`, { metodo: 'PUT', cuerpo: { ids } });
+
+export const crearArtifact = (t, document, prerequisite_ids = []) => api(`/topics/${id(t)}/artifacts`, { metodo: 'POST', cuerpo: { document, prerequisite_ids } });
+/** Sin prerequisite_ids se mantienen los que tenga; con [] se borran. */
+export const guardarArtifact = (a, document, prerequisite_ids) => api(`/artifacts/${id(a)}`, { metodo: 'PUT', cuerpo: { document, prerequisite_ids } });
+export const moverArtifact = (a, topic_id, position) => api(`/artifacts/${id(a)}`, { metodo: 'PATCH', cuerpo: { topic_id, position } });
+export const borrarArtifact = (a) => api(`/artifacts/${id(a)}`, { metodo: 'DELETE' });
+export const ordenarArtifacts = (t, ids) => api(`/topics/${id(t)}/artifacts/order`, { metodo: 'PUT', cuerpo: { ids } });
+
+/** Asignaturas del profe, cada una con sus temas y artifacts (lo que pinta el árbol del editor). */
+export async function cargarDatos() {
+  const lista = await asignaturas();
+  const arboles = await Promise.all(lista.map((s) => arbol(s.id)));
+  return { subjects: arboles.map((t, i) => ({ ...lista[i], topics: t.topics })) };
 }
