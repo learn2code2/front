@@ -5,7 +5,7 @@
 // - El audio de calidad lo genera el PROFE con ElevenLabs desde el editor, una vez. Se guarda en
 //   IndexedDB indexado por un hash del texto: si el texto cambia, se regenera; si no, se reutiliza.
 //   La llamada a ElevenLabs la hace el back (POST /ai/speech): la clave solo vive en su .env.
-//   (Más adelante, el back también guardará el audio como archivo para todos los alumnos.)
+//   El back guarda cada clip y el alumno lo pide con GET /ai/speech/{hash del texto}.
 // - Si un texto no tiene audio generado, se lee con la voz del navegador (Web Speech).
 
 const DB = 'aula-audio';
@@ -74,6 +74,14 @@ async function registro(texto) {
   } catch { return null; }
 }
 export async function leerAudio(texto) { return (await registro(texto))?.blob ?? null; }
+
+/** El audio que el profe generó para este texto, guardado en el back (lo usa el alumno). */
+async function audioDelBack(texto) {
+  try {
+    const r = await fetch(`/api/ai/speech/${await hash(texto)}`, { credentials: 'same-origin' });
+    return r.ok ? await r.blob() : null;
+  } catch { return null; }
+}
 /** ¿Hay audio para este texto? Con firma, solo cuenta si se generó con esa misma voz. */
 export async function tieneAudio(texto, firma = null) {
   const r = await registro(texto);
@@ -170,7 +178,7 @@ export async function reproducir(texto, { alEmpezar } = {}) {
   if (!texto) return;
   const yo = {};
   actual = yo;
-  const blob = await leerAudio(texto);
+  const blob = (await leerAudio(texto).catch(() => null)) ?? await audioDelBack(texto);
   if (actual !== yo) return; // otro reproducir() mientras buscábamos
   return new Promise((ok) => {
     if (blob) {
