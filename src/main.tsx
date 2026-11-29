@@ -1,7 +1,7 @@
 import { StrictMode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowLeft, BookOpen, Home, Key } from 'pixelarticons/react'
+import { ArrowLeft, Key } from 'pixelarticons/react'
 import '@fontsource/silkscreen/latin-400.css'
 import '@fontsource/inter/latin-400.css'
 import '@fontsource/inter/latin-600.css'
@@ -162,7 +162,7 @@ function App() {
   const avatarControl = role === undefined || teacher ? null
     : <AvatarEditor avatar={avatar} onChange={(value) => { storeAvatar(value); setAvatar(value) }} />
   const shownAvatar = teacher ? defaultAvatar : avatar
-  // Cada pantalla lleva su cabecera flotante sobre el archipiélago; la barra del sitio solo queda en el editor.
+  // Cada pantalla lleva su propia cabecera (la flotante sobre el archipiélago, o la barra del editor): no hay barra del sitio.
   function navigate(href: string, replace = false) {
     if (replace) history.replaceState(null, '', href)
     else history.pushState(null, '', href)
@@ -266,20 +266,7 @@ function App() {
   return <div className="game-shell" data-iris={iris ? iris.opening ? 'opening' : 'closing' : undefined}>
     <div className="game-frame" ref={frame} inert={Boolean(iris)}>
     {subject ? <SubjectWorld key={route} subjectId={subject[1]} artifactId={subject[2]} avatar={shownAvatar}
-      avatarControl={avatarControl} enter={enter} busy={Boolean(iris)} /> : <>
-    {editing && <header className="site-header">
-      <div className="header-inner">
-        <a className="brand" href="/" aria-label="Learn2Code, inicio">
-          <span className="brand-icon" aria-hidden="true">[2]</span><strong>Learn<span>2</span>Code</strong></a>
-        <nav aria-label="Navegación principal">
-          <a href="/"><Home aria-hidden="true" /> Inicio</a>
-          <a href="/profe" aria-current="page"><BookOpen aria-hidden="true" /> Profe</a>
-        </nav>
-        {avatarControl}
-      </div>
-    </header>}
-      {page}
-    </>}
+      avatarControl={avatarControl} enter={enter} busy={Boolean(iris)} /> : page}
     </div>
     {subject && !iris && <TeacherChat key={subject[1]} subjectId={subject[1]} artifactId={subject[2]} />}
   </div>

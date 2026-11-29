@@ -13,6 +13,9 @@ import { campoEspecial, AVANZADAS } from './campos.js';
 import { ejecutarPython, entradasDe, soloEntradas, pasosDesdeTraza } from '../player/runner.js';
 import { fragmentosDe, generarVarios, firmaVoz, tieneAudio, reproducir, parar as pararVoz, leerConfigVoz, guardarConfigVoz } from '../player/voz.js';
 
+// Abierto fuera de la app (sin iframe) no hay archipiélago detrás: se pinta el mar.
+if (top === self) document.documentElement.classList.add('suelto');
+
 const $ = (s) => document.querySelector(s);
 export function h(tag, attrs = {}, ...hijos) {
   const el = document.createElement(tag);
@@ -33,37 +36,20 @@ export const ICONOS = {
 };
 const uid = (p) => `${p}_${Math.random().toString(36).slice(2, 8)}`;
 // ---------- acceso ----------
-// El editor guarda en el back: hace falta una sesión de profe. Sin ella se tapa todo con el login.
+// El editor guarda en el back: hace falta una sesión de profe. Sin ella (o con una cuenta de alumno o sin rol) se vuelve
+// a la portada, que tiene el login y el home del alumno, igual que el menú del profe. Sin conexión se avisa y se reintenta.
 async function acceso() {
-  const inicial = await back.sesion().catch(() => undefined);
-  if (inicial?.role === 'teacher') return inicial;
+  const portada = () => { top.location.assign('/'); return new Promise(() => {}); };
+  const intentar = () => back.sesion().then((u) => (u?.role === 'teacher' ? u : portada()), () => undefined);
+  const inicial = await intentar();
+  if (inicial) return inicial;
   return new Promise((resolver) => {
-    const caja = h('section', { class: 'acceso', 'aria-labelledby': 'acceso-titulo' });
+    const caja = h('section', { class: 'acceso', 'aria-labelledby': 'acceso-titulo' }, h('div', { class: 'acceso-caja' },
+      h('strong', { class: 'acceso-marca' }, 'Editor de contenidos'),
+      h('h1', { id: 'acceso-titulo' }, 'Sin conexión'),
+      h('p', { class: 'aviso-acceso' }, 'No hay conexión con el servidor.'),
+      h('button', { class: 'primario', onclick: async () => { const u = await intentar(); if (u) { caja.remove(); resolver(u); } } }, 'Reintentar')));
     document.body.append(caja);
-    const intentar = async (fn) => {
-      try { const u = await fn(); if (u?.role === 'teacher') { caja.remove(); resolver(u); } else pintar(u); }
-      catch (e) { pintar(null, e.message); }
-    };
-    const pintar = (u, error = '') => {
-      let partes;
-      if (u === undefined) partes = [h('p', { class: 'aviso-acceso' }, 'No hay conexión con el servidor.'), h('button', { class: 'primario', onclick: () => intentar(back.sesion) }, 'Reintentar')];
-      else if (!u) partes = [
-        h('button', { class: 'primario', onclick: () => intentar(() => back.loginDemo(back.DEMO_PROFE)) }, 'Entrar como profe demo'),
-        h('button', { onclick: async () => { const motivo = await back.loginAuth0(); if (motivo) pintar(u, motivo); } }, 'Entrar con Auth0')];
-      else if (!u.role) partes = [h('p', {}, `Hola, ${u.name}. Esta cuenta todavía no tiene rol.`),
-        h('button', { class: 'primario', onclick: () => intentar(() => back.elegirRol('teacher')) }, 'Soy profe'),
-        h('a', { href: '/', target: '_top' }, 'Soy alumno: ir a mis asignaturas')];
-      else partes = [h('p', { class: 'aviso-acceso' }, `Has entrado como alumno (${u.name}). El editor es solo para profes: entra con una cuenta de profe.`),
-        h('button', { class: 'primario', onclick: async () => { await back.salir(); pintar(null); } }, 'Cambiar de cuenta'),
-        h('a', { href: '/', target: '_top' }, 'Ir a mis asignaturas')];
-      caja.replaceChildren(h('div', { class: 'acceso-caja' },
-        h('strong', { class: 'acceso-marca' }, 'Editor de contenidos'),
-        h('h1', { id: 'acceso-titulo' }, 'Entra como profe'),
-        h('p', { class: 'ayuda' }, 'Aquí preparas el contenido de cada nivel: teoría y práctica para tus alumnos. Todo se guarda en el servidor.'),
-        h('div', { class: 'acceso-botones' }, partes),
-        error && h('p', { class: 'error-api', role: 'alert' }, error)));
-    };
-    pintar(inicial);
   });
 }
 const usuario = await acceso();
@@ -271,9 +257,9 @@ function refrescar({ inspector = true } = {}) {
 function pintarArbol() {
   const raiz = $('#arbol');
   const s = asig;
-  const menu = s ? `/profe/${encodeURIComponent(s.id)}` : '/profe';
+  // «← Menú del profe» (en la barra de arriba) vuelve a esta asignatura en el menú, guardando antes lo pendiente.
+  $('#volver').href = s ? `/profe/${encodeURIComponent(s.id)}` : '/profe';
   raiz.replaceChildren(
-    h('a', { class: 'volver-menu', href: menu, target: '_top', onclick: () => volcar() }, '← Menú del profe'),
     ...(errorCarga ? [h('p', { class: 'error-carga', role: 'alert' }, errorCarga)] : []),
     ...(s ? [h('div', { class: 'asig' },
       h('div', { class: 'asig-cab' }, h('span', {}, '📚'), h('span', { class: 'nombre' }, s.title)),
@@ -507,7 +493,7 @@ function pintarTira() {
   if (!doc()) return c.replaceChildren();
   const s = pantalla();
   const pasos = s.steps ?? [];
-  const pasoBtn = (k, texto, extra = '') => h('button', { class: `paso mini ${paso === k ? 'activo' : ''} ${extra}`, onclick: () => { paso = k; refrescar(); } }, texto);
+  const pasoBtn = (k, texto, extra = '') => h('button', { class: `paso mini ${paso === k ? 'activo' : ''} ${extra}`, title: texto, onclick: () => { paso = k; refrescar(); } }, texto);
   c.replaceChildren(
     pasoBtn(0, 'Estado inicial'),
     ...pasos.map((p, i) => pasoBtn(i + 1, `${i + 1}${p.narration ? ` · ${p.narration}` : ''}`, p.waitFor ? 'pregunta' : '')),
@@ -993,7 +979,14 @@ $('#rehacer').onclick = rehacer;
 $('#probar').onclick = alternarPrueba;
 $('#ver-json').onclick = () => doc() && abrirModal('JSON del nivel (solo para depurar)', h('pre', {}, JSON.stringify(doc(), null, 2)));
 $('#usuario').textContent = usuario.name;
-$('#salir').onclick = async () => { await volcar(); await back.salir(); location.reload(); };
+$('#salir').onclick = async () => { await volcar(); await back.salir(); top.location.assign('/'); };
+$('#volver').onclick = async (evento) => {
+  if (evento.metaKey || evento.ctrlKey || evento.shiftKey || evento.button) return;
+  evento.preventDefault();
+  const destino = evento.currentTarget.href;
+  await volcar();
+  top.location.assign(destino);
+};
 $('#guardado').onclick = () => { if (errorGuardado) volcar(); };
 // Atajos: también llegan desde el lienzo (el player reenvía las teclas en modo editor).
 function atajo({ key, ctrl, shift }) {

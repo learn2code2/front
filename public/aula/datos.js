@@ -62,24 +62,13 @@ export function mensajeError(status, codigo = '') {
 }
 
 // ---------- sesión ----------
-export const DEMO_PROFE = 'usr_demoteacher';
+// El login (demo, Auth0, elegir rol) está en la portada de la app; el editor solo mira la sesión y la cierra.
 /** El usuario de la sesión, o null si no hay. */
 export async function sesion() {
   try { return await api('/auth/me'); } catch (e) { if (e.status === 401) return null; throw e; }
 }
-export const loginDemo = (id) => api('/auth/demo', { metodo: 'POST', cuerpo: { user_id: id } });
-export const elegirRol = (rol) => api('/auth/role', { metodo: 'POST', cuerpo: { role: rol } });
 // Sin seguir la redirección del back (a Auth0 o a la portada): solo borra la cookie.
 export const salir = () => fetch('/api/auth/logout', { credentials: 'same-origin', redirect: 'manual' });
-/** Va al login de Auth0 si el back lo tiene configurado; si no, devuelve el motivo. */
-export async function loginAuth0() {
-  const r = await fetch('/api/auth/login', { credentials: 'same-origin', redirect: 'manual' }).catch(() => null);
-  if (!r) return MENSAJES.sin_conexion;
-  if (r.type !== 'opaqueredirect') return r.status === 503 ? 'El servidor todavía no tiene Auth0 configurado. Usa el login demo.' : `Auth0 no responde (${r.status}).`;
-  try { sessionStorage.setItem('code2escape:v1:after-login', top.location.pathname + top.location.search); } catch { /* al volver se va a la portada */ }
-  top.location.assign('/api/auth/login');
-  return null;
-}
 
 // ---------- la asignatura y sus niveles ----------
 const id = encodeURIComponent;
