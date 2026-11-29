@@ -96,8 +96,9 @@ const id = encodeURIComponent;
 export const asignatura = (s) => api(`/subjects/${id(s)}`);
 /** Un nivel con su document. */
 export const artifact = (a) => api(`/artifacts/${id(a)}`);
-/** Nivel nuevo al final del tema (plantilla, lienzo en blanco o propuesta de la IA). */
-export const crearArtifact = (t, document) => api(`/topics/${id(t)}/artifacts`, { metodo: 'POST', cuerpo: { document } });
+/** Nivel nuevo en el tema (plantilla, lienzo en blanco o propuesta de la IA): al final, o en `posicion` (1, 2…). */
+export const crearArtifact = (t, document, posicion = null) =>
+  api(`/topics/${id(t)}/artifacts`, { metodo: 'POST', cuerpo: { document, ...(posicion ? { position: posicion } : {}) } });
 /** El document entero; el back copia de él title y kind. */
 export const guardarArtifact = (a, document) => api(`/artifacts/${id(a)}`, { metodo: 'PUT', cuerpo: { document } });
 
