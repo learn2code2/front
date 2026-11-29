@@ -1,0 +1,35 @@
+La primera pantalla (`file:101`) ha quedado **espectacular** — parece un juego indie de estudio de verdad. [ppl-ai-file-upload.s3.amazonaws](https://ppl-ai-file-upload.s3.amazonaws.com/web/direct-files/attachments/images/125154577/9d5b1cce-32b9-40be-9548-083d5e4864c5/image.jpg)
+
+Aquí tienes el **prompt** para que la pantalla de **Mis asignaturas** (`file:102`) adopte exactamente esa misma guía de estilo táctil y el fondo vivo del archipiélago: [ppl-ai-file-upload.s3.amazonaws](https://ppl-ai-file-upload.s3.amazonaws.com/web/direct-files/attachments/images/125154577/9d5b1cce-32b9-40be-9548-083d5e4864c5/image.jpg)
+
+```markdown
+# Prompt — Rediseño de "Mis asignaturas" (Guía de estilo Title Screen Táctil)
+
+Rediseña la pantalla del Menú del Profe (`Mis asignaturas`) para que siga exactamente el mismo lenguaje visual que la nueva pantalla de inicio (`Entra a tu clase`): fondo vivo con `OverworldCanvas`, HUD superior flotante y tarjetas táctiles sobre el océano.
+
+## 1. Fondo Vivo y Cabecera Flotante
+- **Fondo full-viewport**: Renderiza `OverworldCanvas` en modo `ambient` ocupando `100vw × 100vh` detrás del contenido (con la misma viñeta oscura sutil para garantizar contraste y respetando `prefers-reduced-motion`).
+- **Cabecera flotante (sin barra beige fija)**:
+  - Arriba izquierda: pastilla flotante ` [ppl-ai-file-upload.s3.amazonaws](https://ppl-ai-file-upload.s3.amazonaws.com/web/direct-files/attachments/images/125154577/edcf03e1-d3ef-4153-9ded-a0bfc0fc5640/image.jpg) Learn2Code · Menú del Profe` (papel `#E7E6DC`, borde `2px solid #14262C`, sombra dura `4px 4px 0 #14262C`).
+  - Arriba derecha: pastillas flotantes compactas `Inicio`, chip `Demo Teacher` y botón táctil `Salir`.
+
+## 2. Contenedor Central "Estantería de Archipiélagos"
+- Centra el bloque principal sobre el océano (`max-w-4xl mx-auto`), con estética de cartucho táctil (borde `2px solid #14262C`, sombra dura `6px 6px 0 #14262C`):
+  - **Cabecera del contenedor (Petróleo `#15323B`)**: Kicker `MENÚ DEL PROFE`, título `Mis asignaturas` en `#E7E6DC` y subtítulo en 1 línea (`Cada asignatura es un archipiélago; cada tema, una isla.`).
+  - **Cuerpo (Papel `#E7E6DC`)**: Grid responsive (`grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch`) donde todas las tarjetas tienen la misma altura.
+
+## 3. Tarjetas Táctiles (Asignaturas + Nueva Asignatura)
+- **Tarjeta de Asignatura (`Programación 1`)**:
+  - Borde `2px solid #14262C`, sombra dura `4px 4px 0 #14262C` y efecto hover/active físico (`translate(2px, 2px)`).
+  - Arriba: badge del `join_code` (`PRG-4K7`) con botón pequeño de copiar código (feedback `¡Copiado!`).
+  - Centro: título, descripción breve y contador (`4 temas · 10 niveles`).
+  - Abajo: botón o enlace táctil `Abrir mapa →`.
+- **Tarjeta `+ Nueva asignatura`**:
+  - Misma altura y acabado que las tarjetas de asignatura, con banda superior lima `#D4EE7C` y kicker `+ NUEVA`.
+  - Inputs de `Título` y `Descripción` con borde `2px solid #14262C` y foco ámbar `#F4B942`.
+  - Botón `Crear asignatura` en lima `#D4EE7C` con sombra dura y estado `:active` físico.
+
+## 4. Criterio de Aceptación
+- Mantiene intacta toda la lógica actual de crear asignatura, listar asignaturas, abrir detalle y cerrar sesión, pero con la misma cohesión visual, bordes duros y fondo vivo que la pantalla de login. mcontinua haciendo en esta rama, lo k modifiques que no pete nada vale? continua la guia de estilos esta por todo el repo menos lo k has cambiado hace nada sabes , sin petar nada hazlo perecto y sin romper nada
+
+```
