@@ -1,7 +1,7 @@
 /* La única hoja de estilos del player. Todo el aspecto sale de estas variables:
    cambiar la "piel" del archipiélago es cambiar este bloque. */
 :root {
-  /* Paleta de Code2Escape (src/style.css del juego) */
+  /* Paleta de Learn2Code (src/style.css del juego) */
   color-scheme: light;
   --fondo: #e7e6dc; --punto: #d3d1c3;
   --papel: #fbfaf3; --caja: #efede2; --tinta: #14262c; --suave: #4e5b60; --borde: #2e434a;
@@ -241,7 +241,7 @@ textarea.edicion-inline { pointer-events: auto; width: 100%; font: inherit; colo
 textarea.edicion-inline.mono { font: 14px/1.6 var(--mono); background: var(--codigo-fondo); color: var(--codigo-texto); }
 .edicion-ayuda { font: 11px var(--fuente); color: var(--suave); margin-top: 2px; }
 
-/* ---------- identidad Code2Escape ---------- */
+/* ---------- identidad Learn2Code ---------- */
 .o-title, .enunciado, .fin h2, .hud .titulo { font-family: var(--titulos); letter-spacing: -.03em; }
 .o-title { font-weight: 700; }
 .interactivo::before, .chip, .parsons h4, .cara .lado, .o-console .cab, .o-variable .nombre, .o-array .nombre, .cuenta, .modo-editor .zona::before { font-family: var(--pixel); font-weight: 400; letter-spacing: .02em; }

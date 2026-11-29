@@ -1,5 +1,5 @@
 :root {
-  /* Paleta de Code2Escape */
+  /* Paleta de Learn2Code */
   color-scheme: light;
   --oscuro: #14262c; --oscuro-2: #1c333a; --oscuro-3: #2e434a; --oscuro-texto: #c0cdca; --oscuro-suave: #8aa1a1;
   --fondo: #e7e6dc; --panel: #fbfaf3; --borde: #cfd2c4; --texto: #14262c; --suave: #4e5b60;
@@ -136,7 +136,7 @@ dialog::backdrop { background: rgba(20, 24, 33, .45); }
 .atajos { font-size: 11px; color: var(--suave); border-top: 1px solid var(--borde); padding-top: 8px; }
 .atajos kbd { font: 600 10.5px "JetBrains Mono", monospace; border: 1px solid var(--borde); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: #fff; }
 
-/* ---------- identidad Code2Escape ---------- */
+/* ---------- identidad Learn2Code ---------- */
 body { font-family: "Inter", system-ui, sans-serif; }
 .cab > strong { font: 400 13px "Silkscreen", monospace; letter-spacing: .02em; color: #d4ee7c; }
 .cab > strong::before { content: "[2] "; color: #f4b942; }

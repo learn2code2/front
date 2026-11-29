@@ -37,7 +37,7 @@ export function SessionGate({ user, onUser }: { user: User | null; onUser: (user
   const choose = (role: Role) => void run(() => chooseRole(role))
   return <div className="join-form join-session" aria-busy={loading}>
     {user ? <>
-      <p className="join-session-text">Hola, <strong>{user.name}</strong>. ¿Cómo vas a usar Code2Escape?</p>
+      <p className="join-session-text">Hola, <strong>{user.name}</strong>. ¿Cómo vas a usar Learn2Code?</p>
       <button type="button" className="join-submit" disabled={loading} onClick={() => choose('student')}>Soy alumno: quiero jugar</button>
       <button type="button" className="join-chip join-wide" disabled={loading} onClick={() => choose('teacher')}>Soy profe: quiero crear islas</button>
     </> : <>
