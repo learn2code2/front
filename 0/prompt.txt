@@ -1,0 +1,20 @@
+Eres el agente J. Trabajas SOLO en tu propio git worktree (este checkout, rama `feat/profe-sin-explorador`, creada desde `main` del front de Learn2Code: React 19 + Vite 8 + TypeScript). En paralelo hay otros 3 agentes en otros worktrees: K unifica «Inicio» y «Unirse» en un solo home (rutas y `JoinPage`), L cambia textos como «Entra a tu archipiélago» por otros más educativos, y M pone arrastrar-y-soltar en el editor de temas (`TeacherPage`). Para no pisaros, **haz el cambio mínimo y localizado**: no reestructures rutas, no cambies textos de pantallas ni toques la lista de temas.
+
+## Tarea
+«La pestaña de Explorador no tiene que aparecer al profesor.» El «Explorador» es el control del personaje/avatar (`src/components/AvatarEditor.tsx`, nombre por defecto «Explorador»: el botón/pestaña con el personaje y su ficha de vestuario) que se pasa como `avatarControl` y se pinta en la cabecera y en otras pantallas. Primero compruébalo en la app entrando como profe (login demo `usr_demoteacher`) y localiza todos los sitios donde le aparece; si «Explorador» resulta ser otra cosa, explícalo en el informe y quita eso.
+- Al usuario con rol `teacher` no se le muestra nunca ese control (ni en la cabecera, ni en `/profe`, ni en el editor, ni en la vista previa del archipiélago `/w/:id` del profe). Si en el mapa el profe necesita un personaje para moverse, usa el avatar por defecto sin mostrar el control.
+- El alumno lo sigue viendo igual que ahora.
+- Usa la sesión que ya existe (`src/services/session.ts`, `SessionGate`) para saber el rol.
+
+## Entorno (todo en LOCAL)
+- Commit solo en tu rama, **sin push y sin merge**. No toques otros worktrees, ni `/home/amarualvina/ganadores/Front`, ni el back.
+- NixOS: todo con `nix develop /home/amarualvina/ganadores -c <comando>` desde tu checkout. `npm ci` primero.
+- Back para desarrollar (no edites sus archivos ni ejecutes `uv sync`): desde `/home/amarualvina/ganadores/back`, `DATABASE_URL=REDACTED nix develop /home/amarualvina/ganadores -c uv run uvicorn app.main:app --port 8011` (Postgres local de docker ya levantada, migrada y con seed: profe `usr_demoteacher`, alumnos `usr_demostudent1`/`2`, asignatura `sub_demo` con código `PRG-4K7`). NUNCA uses Tiger Data.
+- Front: `API_PROXY=http://localhost:8011 npm run dev -- --port 5181 --strictPort`. Para todo lo que arranques al acabar.
+- Respeta el estilo del código (comentarios en castellano, nombres, densidad).
+
+## Al terminar
+1. `npm run lint`, `npm test` y `npm run build` sin errores (pega el final).
+2. Commit en `feat/profe-sin-explorador` (castellano, estilo del repo, última línea `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`). **Sin push.**
+3. "Foto" para que el usuario valide: PNG a 1440×900 en `capturas-validacion/` de tu checkout (con su propio `.gitignore` con `*`, fuera del commit): profe en `/profe`, profe en `/profe/sub_demo`, profe en «Ver archipiélago» y profe en el editor, todos sin el Explorador; y alumno en su home y en su mapa, con el Explorador como siempre. Usa la herramienta de navegador/preview que tengas y cierra las pestañas.
+4. Informe final al usuario: ruta del checkout, rama, hash, archivos tocados, rutas absolutas de las capturas (muéstraselas) y qué era exactamente el «Explorador».

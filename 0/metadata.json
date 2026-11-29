@@ -1,0 +1,45 @@
+{
+  "cli_version": "0.13.5",
+  "checkpoint_id": "01M8K4XFADD7VCD3Y221WZX7G8",
+  "session_id": "6345f810-c540-40b3-9af5-a03604adfa17",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-29T07:57:06.712700186Z",
+  "branch": "feat/profe-sin-explorador",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "src/main.tsx",
+    "src/services/session.ts"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "ef3a8ac7482f",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 84,
+    "cache_creation_tokens": 76970,
+    "cache_read_tokens": 3096255,
+    "output_tokens": 14557,
+    "api_call_count": 41
+  },
+  "session_token_usage": {
+    "input_tokens": 84,
+    "cache_creation_tokens": 76970,
+    "cache_read_tokens": 3096255,
+    "output_tokens": 14557,
+    "api_call_count": 41
+  },
+  "redaction": {
+    "replacements": 17,
+    "layers": {
+      "betterleaks": 12,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 4,
+      "entropy": 12,
+      "key_context": 1,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
