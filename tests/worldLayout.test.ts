@@ -168,3 +168,77 @@ test('coordenadas enteras y escala entera de la cámara', async () => {
     }
   }
 })
+
+// Una isla sola con n puestos (y, para los puentes, otra vacía a cada lado).
+function islandTree(count: number, seed: number, neighbours = false): SubjectTree {
+  const tree = randomTree(seed)
+  const topic = { ...tree.topics[0], id: `top_solo_${seed}_${count}`, position: 2, artifacts: Array.from({ length: count }, (_, a): ArtifactNode => ({
+    id: `art_solo_${seed}_${count}_${a}`, topic_id: `top_solo_${seed}_${count}`, position: a + 1, title: `Puesto ${a + 1}`,
+    kind: a % 2 ? 'practice' : 'theory', prerequisite_ids: [], progress: null, locked: false,
+  })) }
+  const empty = (position: number) => ({ ...topic, id: `top_vacia_${seed}_${position}`, position, artifacts: [] })
+  return { ...tree, id: `sub_solo_${seed}_${count}`, topics: neighbours ? [empty(1), topic, empty(3)] : [topic] }
+}
+
+test('de 0 a 6 puestos: edificios en los extremos, sendero por dentro de la isla y sin pisar edificios ni árboles', () => {
+  for (let count = 0; count <= MAX_STATIONS; count++) for (let seed = 1; seed <= 12; seed++) for (const neighbours of [false, true]) {
+    const layout = buildWorldLayout(islandTree(count, seed, neighbours))
+    const index = neighbours ? 1 : 0
+    const island = layout.islands[index]
+    const area = { left: island.x, top: island.y, right: island.x + island.width, bottom: island.y + island.height }
+    const nodes = layout.nodes.filter((node) => node.island === index)
+    const buildings = nodes.flatMap(({ building }) => building ? [building.rect] : [])
+    const name = `${count} puestos, semilla ${seed}${neighbours ? ' con puentes' : ''}`
+    assert.equal(nodes.filter(({ artifactId }) => artifactId).length, count, name)
+    // Con cuatro, uno en cada esquina; con dos o más, de orilla a orilla y en las dos filas.
+    const columns = [...new Set(nodes.map(({ pedestal }) => pedestal.x))].sort((a, b) => a - b)
+    const rows = [...new Set(nodes.map(({ pedestal }) => pedestal.y))].sort((a, b) => a - b)
+    if (count === 4) {
+      assert.equal(columns.length, 2, name)
+      assert.equal(rows.length, 2, name)
+      assert.equal(new Set(nodes.map(({ pedestal }) => `${pedestal.x}:${pedestal.y}`)).size, 4, `${name}: una por esquina`)
+    }
+    if (count >= 2) {
+      // Los puestos abren la isla de lado a lado: el primero y el último pedestal quedan a EDGE de la orilla.
+      assert.equal(columns[0] - island.x, island.x + island.width - columns.at(-1)!, `${name}: reparto simétrico`)
+      assert.ok(rows.length === 2, `${name}: usa las dos filas`)
+    }
+    // El sendero y la placita de cada puesto van por la isla y nunca atraviesan un edificio.
+    for (const path of island.road) {
+      assert.ok(path.length >= 2, name)
+      for (const [i, b] of path.slice(1).entries()) {
+        const a = path[i]
+        const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y)))
+        for (let k = 0; k <= steps; k++) {
+          const x = Math.round(a.x + (b.x - a.x) * k / steps)
+          const y = Math.round(a.y + (b.y - a.y) * k / steps)
+          assert.ok(x >= area.left && x <= area.right && y >= area.top && y <= area.bottom, `${name}: el sendero sale de la isla en ${x},${y}`)
+          const brush = { left: x - 4, right: x + 5, top: y - 4, bottom: y + 5 }
+          for (const box of buildings) assert.ok(!overlaps(brush, box), `${name}: el sendero pisa un edificio en ${x},${y}`)
+        }
+      }
+    }
+    // Cada puesto está en el sendero (si hay más de uno) y los árboles caben en la isla sin tapar edificios ni pedestales.
+    const ends = island.road.flatMap((path) => [path[0], path.at(-1)!]).map(({ x, y }) => `${x},${y}`)
+    if (count >= 2) for (const { stand, label } of nodes) assert.ok(ends.includes(`${stand.x},${stand.y}`), `${name}: ${label} fuera del sendero`)
+    for (const tree of island.grove) {
+      const crown = { left: tree.x - 12, right: tree.x + 12, top: tree.y - 23, bottom: tree.y + 6 }
+      assert.ok(inside(crown, area), `${name}: un árbol se sale de la isla`)
+      for (const box of [...buildings, ...nodes.map(({ pedestalRect }) => pedestalRect)]) assert.ok(!overlaps(crown, box), `${name}: un árbol tapa un puesto`)
+    }
+    if (island.flag) assert.ok(inside({ left: island.flag.x, right: island.flag.x + 7, top: island.flag.y - 12, bottom: island.flag.y }, area), name)
+  }
+})
+
+test('las cuatro esquinas: «derecha» y «abajo» llevan al puesto que está ahí, siguiendo el sendero', () => {
+  const layout = buildWorldLayout(islandTree(4, 3))
+  const [first, second, third, fourth] = layout.nodes
+  // Sendero en el sentido de las agujas del reloj: arriba a la izquierda, arriba a la derecha, abajo a la derecha, abajo a la izquierda.
+  assert.ok(first.stand.x < second.stand.x && first.stand.y === second.stand.y)
+  assert.ok(third.stand.x === second.stand.x && third.stand.y > second.stand.y)
+  assert.ok(fourth.stand.x === first.stand.x && fourth.stand.y === third.stand.y)
+  assert.deepEqual(layout.neighbors[first.id], { right: second.id, down: fourth.id })
+  assert.deepEqual(layout.neighbors[third.id], { left: fourth.id, up: second.id })
+  const route = layoutRoute(layout, first.id, third.id)
+  assert.equal(route.edges.length, 2, 'de una esquina a la opuesta se pasa por otra')
+})

@@ -28,6 +28,8 @@ export interface LayoutIsland {
   labelSide: 'above' | 'below'
   grove: Point[]
   flag: Point | null
+  /** Sendero de la isla con las curvas ya redondeadas: une los puestos y baja a los puentes; el avatar va por él. */
+  road: Point[][]
 }
 
 export interface LayoutNode {
@@ -85,13 +87,16 @@ export const SPRITES: Record<SpriteId, { kind: ArtifactKind; width: number; heig
 }
 const spritesOf = (kind: ArtifactKind) => (Object.keys(SPRITES) as SpriteId[]).filter((id) => SPRITES[id].kind === kind)
 
-// Rejilla de una isla: casillas de SLOT de ancho; cada fila deja hueco al edificio y, debajo, al pedestal.
-const SLOT = 50
-const ROW = 72
-const SIDE = 20
+// Medidas de una isla: los puestos se apoyan en columnas a EDGE de la orilla y en dos filas; cada fila deja hueco
+// al edificio y, debajo, al pedestal sobre el sendero.
+const EDGE = 45
+const ROW = 96
 const TOP = 12
 const BUILDING = 40
 const FOOT = 48
+/** Curva de las esquinas del sendero y distancia entre el centro de un puesto y el carril que baja a su lado. */
+const BEND = 14
+const LANE = 29
 const MARGIN = 70
 const SEA = 150
 const opposite: Record<Direction, Direction> = { up: 'down', down: 'up', left: 'right', right: 'left' }
@@ -168,28 +173,37 @@ function shoreline(random: Random, width: number, height: number): [number, numb
 }
 
 type Slot = { row: number; col: number }
-// Reparto en filas precalculado: hasta 3 puestos en una fila, de 4 a 6 en dos. Siempre sobra al menos una
-// casilla por fila (jardín): ahí van los árboles y la bandera.
+// Reparto de cada isla según sus puestos: siempre en las esquinas y los bordes, en el orden del sendero (en el
+// sentido de las agujas del reloj), para que el centro quede libre para el camino, los árboles y la bandera.
+// Las columnas son el centro de cada puesto, de izquierda a derecha; la isla acaba a EDGE de la última.
+const PLANS: { columns: number[]; slots: Slot[] }[] = [
+  { columns: [45, 95, 145], slots: [] },
+  { columns: [45, 105], slots: [{ row: 0, col: 0 }] },
+  { columns: [45, 185], slots: [{ row: 0, col: 0 }, { row: 1, col: 1 }] },
+  { columns: [45, 125, 205], slots: [{ row: 1, col: 0 }, { row: 0, col: 1 }, { row: 1, col: 2 }] },
+  { columns: [45, 185], slots: [{ row: 0, col: 0 }, { row: 0, col: 1 }, { row: 1, col: 1 }, { row: 1, col: 0 }] },
+  { columns: [45, 125, 205], slots: [{ row: 0, col: 0 }, { row: 0, col: 1 }, { row: 0, col: 2 }, { row: 1, col: 2 }, { row: 1, col: 0 }] },
+  { columns: [45, 125, 205], slots: [{ row: 0, col: 0 }, { row: 0, col: 1 }, { row: 0, col: 2 }, { row: 1, col: 2 }, { row: 1, col: 1 }, { row: 1, col: 0 }] },
+]
 function plan(random: Random, count: number) {
-  if (count === 0) return { cols: 3, rows: 1, slots: [] as Slot[], waypoint: { row: 0, col: 1 } as Slot | null }
-  const rows = count <= 3 ? 1 : 2
-  const perRow = rows === 1 ? [count] : count === 5 ? (random() < .5 ? [3, 2] : [2, 3]) : [count / 2, count / 2]
-  const cols = Math.max(...perRow) + 1
-  const slots = perRow.flatMap((size, row) => {
-    const offset = between(random, 0, cols - size)
-    return Array.from({ length: size }, (_, i) => ({ row, col: offset + i }))
-  })
-  return { cols, rows, slots, waypoint: null as Slot | null }
+  const { columns, slots } = PLANS[count]
+  // Con dos puestos la diagonal sube o baja según la isla.
+  const mirrored = count === 2 && random() < .5
+  return {
+    columns, rows: count < 2 ? 1 : 2, waypoint: count ? null : { row: 0, col: 1 } as Slot | null,
+    slots: mirrored ? slots.map(({ row, col }) => ({ row: 1 - row, col })) : slots,
+  }
 }
 
 const rect = (left: number, top: number, width: number, height: number): Rect => ({ left, top, right: left + width, bottom: top + height })
 const baseOf = (row: number) => TOP + BUILDING + row * ROW
-const centerOf = (col: number) => SIDE + col * SLOT + SLOT / 2
 
+type DraftNode = LayoutNode & { row: number; col: number }
 interface Draft {
   island: LayoutIsland
-  nodes: (LayoutNode & { row: number; col: number })[]
+  nodes: DraftNode[]
   rows: number
+  columns: number[]
 }
 
 function draftIsland(random: Random, topic: ReturnType<typeof sortedTopics>[number], topicIndex: number, biome: Biome): Draft {
@@ -198,12 +212,12 @@ function draftIsland(random: Random, topic: ReturnType<typeof sortedTopics>[numb
     console.warn(`La isla ${topicIndex + 1} (${topic.title}) tiene ${artifacts.length} puestos; el mapa solo dibuja ${MAX_STATIONS}.`)
     artifacts = artifacts.slice(0, MAX_STATIONS)
   }
-  const { cols, rows, slots, waypoint } = plan(random, artifacts.length)
-  const width = SIDE * 2 + cols * SLOT
+  const { columns, rows, slots, waypoint } = plan(random, artifacts.length)
+  const width = columns.at(-1)! + EDGE
   const height = baseOf(rows - 1) + FOOT
   const pools = { theory: shuffle(random, spritesOf('theory')), practice: shuffle(random, spritesOf('practice')) }
   const node = (slot: Slot, id: string, artifactId: string | null, label: string) => {
-    const x = centerOf(slot.col)
+    const x = columns[slot.col]
     const base = baseOf(slot.row)
     const pedestal = { x, y: base + 14 }
     return {
@@ -221,17 +235,30 @@ function draftIsland(random: Random, topic: ReturnType<typeof sortedTopics>[numb
     return placed
   })
   if (waypoint) nodes.push(node(waypoint, `isla-${topic.id}`, null, String(topicIndex + 1)))
+  // Jardín: dos árboles en cada esquina libre y, si el sendero da la vuelta a la isla, otros dos y la bandera en
+  // el centro. Si el centro de abajo tiene edificio, los árboles van a sus lados y la bandera encima.
   const used = new Set(nodes.map(({ row, col }) => `${row}:${col}`))
-  const free = Array.from({ length: rows * cols }, (_, i) => ({ row: Math.floor(i / cols), col: i % cols }))
-    .filter(({ row, col }) => !used.has(`${row}:${col}`))
-  const grove = free.flatMap(({ row, col }) => [{ x: centerOf(col) - 8, y: baseOf(row) - 4 }, { x: centerOf(col) + 10, y: baseOf(row) + 10 }])
+  const free = Array.from({ length: rows }, (_, row) => [0, columns.length - 1].map((col) => ({ row, col })))
+    .flat().filter(({ row, col }) => !used.has(`${row}:${col}`))
+  const grove = free.flatMap(({ row, col }) => [{ x: columns[col] - 10, y: baseOf(row) - 6 }, { x: columns[col] + 10, y: baseOf(row) + 2 }])
   const flagCell = free.find(({ row }) => row === 0) ?? free[0]
+  let flag = flagCell ? { x: columns[flagCell.col] + 2, y: baseOf(flagCell.row) - 24 } : null
+  if (artifacts.length >= 3) {
+    const middle = width >> 1
+    const midway = (baseOf(0) + baseOf(1) >> 1) + 17
+    if (columns.length === 3 && used.has('1:1')) {
+      grove.push({ x: middle - 34, y: baseOf(1) - 8 }, { x: middle + 34, y: baseOf(1) - 8 })
+      flag = { x: middle, y: baseOf(1) - 50 }
+    } else {
+      grove.push({ x: middle - 16, y: midway + 9 }, { x: middle + 16, y: midway + 33 })
+      flag = { x: middle + 10, y: midway - 17 }
+    }
+  }
   const island: LayoutIsland = {
     topicId: topic.id, title: topic.title, biome, x: 0, y: 0, width, height, shore: shoreline(random, width, height),
-    bounds: rect(0, 0, 0, 0), label: { x: 0, y: 0 }, labelSide: 'below', grove,
-    flag: flagCell ? { x: centerOf(flagCell.col) + 12, y: baseOf(flagCell.row) - 16 } : null,
+    bounds: rect(0, 0, 0, 0), label: { x: 0, y: 0 }, labelSide: 'below', grove, flag, road: [],
   }
-  return { island, nodes, rows }
+  return { island, nodes, rows, columns }
 }
 
 // Coloca la isla en (x, y) y recalcula su hueco y su rótulo; las coordenadas de la rejilla pasan a ser de mundo.
@@ -277,22 +304,88 @@ function gate(draft: Draft, direction: Direction, row: 'top' | 'bottom') {
   const wanted = row === 'top' ? 0 : draft.rows - 1
   const inRow = draft.nodes.filter((node) => node.row === wanted || node.artifactId === null)
   const candidates = inRow.length ? inRow : draft.nodes
-  const sorted = [...candidates].sort((a, b) => a.col - b.col)
+  const sorted = [...candidates].sort((a, b) => a.pedestal.x - b.pedestal.x)
   if (direction === 'left') return sorted[0]
   if (direction === 'right' || direction === 'up') return sorted.at(-1)!
   return sorted[0]
 }
 
-// Tramo entre el avatar plantado en el puesto y la orilla por la que sale el puente. Hacia arriba se baja por el
+// Tramo entre el avatar plantado en el puesto y la orilla por la que sale el puente. Hacia arriba se sube por el
 // hueco de la derecha del edificio para no atravesarlo.
-function landing(draft: Draft, node: Draft['nodes'][number], direction: Direction): Point[] {
+function landing(draft: Draft, node: DraftNode, direction: Direction): Point[] {
   const { island } = draft
   const { stand } = node
-  if (direction === 'right') return [{ x: island.x + island.width - 4, y: stand.y }]
-  if (direction === 'left') return [{ x: island.x + 4, y: stand.y }]
-  if (direction === 'down') return [{ x: stand.x, y: island.y + island.height - 6 }]
-  const gap = node.pedestal.x + SLOT / 2
-  return [{ x: gap, y: stand.y }, { x: gap, y: island.y + 6 }]
+  if (direction === 'right') return smooth([stand, { x: island.x + island.width - 4, y: stand.y }])
+  if (direction === 'left') return smooth([stand, { x: island.x + 4, y: stand.y }])
+  if (direction === 'down') return smooth([stand, { x: stand.x, y: island.y + island.height - 6 }])
+  const gap = node.pedestal.x + 27
+  return smooth([stand, { x: gap, y: stand.y }, { x: gap, y: island.y + 6 }])
+}
+
+// Redondea cada esquina de una polilínea con tres puntos sobre un cuarto de círculo de radio BEND (o menos si el
+// tramo es corto). Todo en enteros, como el resto del layout.
+function smooth(points: Point[]): Point[] {
+  const out: Point[] = [{ ...points[0] }]
+  for (let i = 1; i < points.length - 1; i++) {
+    const [a, c, b] = [points[i - 1], points[i], points[i + 1]]
+    const before = Math.hypot(c.x - a.x, c.y - a.y)
+    const after = Math.hypot(b.x - c.x, b.y - c.y)
+    const d = Math.floor(Math.min(BEND, i === 1 ? before : before / 2, i === points.length - 2 ? after : after / 2))
+    const u = { x: (c.x - a.x) / before, y: (c.y - a.y) / before }
+    const v = { x: (b.x - c.x) / after, y: (b.y - c.y) / after }
+    const k = d * .293
+    out.push(
+      { x: Math.round(c.x - u.x * d), y: Math.round(c.y - u.y * d) },
+      { x: Math.round(c.x + (v.x - u.x) * k), y: Math.round(c.y + (v.y - u.y) * k) },
+      { x: Math.round(c.x + v.x * d), y: Math.round(c.y + v.y * d) },
+    )
+  }
+  out.push({ ...points.at(-1)! })
+  return out.filter((point, i) => !i || point.x !== out[i - 1].x || point.y !== out[i - 1].y)
+}
+
+// Tramo de sendero entre dos puestos seguidos. En la misma fila va recto por debajo de los edificios; entre filas,
+// en el sentido de las agujas del reloj se baja por el carril de la derecha y se sube por el de la izquierda, por
+// dentro de los puestos de las esquinas. Con solo dos puestos cruza la isla en diagonal por el centro.
+function trail(draft: Draft, a: DraftNode, b: DraftNode, open: boolean): Point[] {
+  const { island, columns } = draft
+  if (a.row === b.row) return [{ ...a.stand }, { ...b.stand }]
+  if (open) {
+    const middle = island.x + (island.width >> 1)
+    const run = Math.abs(b.stand.y - a.stand.y) >> 2
+    const side = Math.sign(b.stand.x - a.stand.x)
+    return smooth([a.stand, { x: middle - side * run, y: a.stand.y }, { x: middle + side * run, y: b.stand.y }, b.stand])
+  }
+  const lane = island.x + (a.row < b.row ? columns.at(-1)! - LANE : columns[0] + LANE)
+  return smooth([a.stand, { x: lane, y: a.stand.y }, { x: lane, y: b.stand.y }, b.stand])
+}
+
+const pathLength = (points: Point[]) => points.slice(1).reduce((sum, { x, y }, i) => sum + Math.hypot(x - points[i].x, y - points[i].y), 0)
+
+// Camino entre dos puestos de la isla por el sendero: si da la vuelta, por el lado más corto.
+function along(links: Point[][], from: number, to: number): Point[] {
+  if (links.length === 1) return (from < to ? links[0] : [...links[0]].reverse()).map((point) => ({ ...point }))
+  const run = (start: number, end: number) => {
+    const pieces: Point[][] = []
+    for (let k = start; k !== end; k = (k + 1) % links.length) pieces.push(links[k])
+    return pieces.flatMap((piece, i) => i ? piece.slice(1) : piece)
+  }
+  const ahead = run(from, to)
+  const back = run(to, from).reverse()
+  return (pathLength(ahead) <= pathLength(back) ? ahead : back).map((point) => ({ ...point }))
+}
+
+const AXES: Record<Direction, [number, number]> = { right: [1, 0], left: [-1, 0], down: [0, 1], up: [0, -1] }
+// Vecino en una dirección: el puesto más cercano dentro del cono de 45° y, si no hay ninguno, del semiplano.
+function toward(from: Point, others: DraftNode[], direction: Direction) {
+  const [ux, uy] = AXES[direction]
+  const scored = others.map((node) => {
+    const dx = node.stand.x - from.x
+    const dy = node.stand.y - from.y
+    return { node, ahead: dx * ux + dy * uy, aside: Math.abs(dx * uy - dy * ux) }
+  }).filter(({ ahead }) => ahead > 0)
+  const cone = scored.filter(({ ahead, aside }) => aside <= ahead)
+  return (cone.length ? cone : scored).sort((a, b) => a.ahead + 2 * a.aside - b.ahead - 2 * b.aside)[0]?.node
 }
 
 type Link = { from: number; to: number; out: Direction; exitRow: 'top' | 'bottom'; entryRow: 'top' | 'bottom' }
@@ -351,40 +444,13 @@ export function buildWorldLayout(tree: SubjectTree): WorldLayout {
 
   const edges: LayoutEdge[] = []
   const neighbors: WorldLayout['neighbors'] = {}
-  function connect(from: Draft['nodes'][number], to: Draft['nodes'][number], direction: Direction, points: Point[]) {
+  function connect(from: DraftNode, to: DraftNode, direction: Direction, points: Point[]) {
     edges.push({ from: from.id, to: to.id, direction, points })
     ;(neighbors[from.id] ??= {})[direction] = to.id
   }
-  for (const draft of drafts) {
-    for (const node of draft.nodes) neighbors[node.id] ??= {}
-    for (const row of [0, 1]) {
-      const line = draft.nodes.filter((node) => node.row === row && node.artifactId).sort((a, b) => a.col - b.col)
-      line.slice(1).forEach((node, i) => {
-        connect(line[i], node, 'right', [line[i].stand, node.stand])
-        connect(node, line[i], 'left', [node.stand, line[i].stand])
-      })
-    }
-    if (draft.rows === 2) {
-      const upper = draft.nodes.filter(({ row }) => row === 0)
-      const lower = draft.nodes.filter(({ row }) => row === 1)
-      const nearest = (node: Draft['nodes'][number], others: Draft['nodes']) =>
-        [...others].sort((a, b) => Math.abs(a.col - node.col) - Math.abs(b.col - node.col) || a.col - b.col)[0]
-      // Entre filas se pasa por el hueco a la izquierda del edificio de abajo.
-      const vertical = (a: Draft['nodes'][number], b: Draft['nodes'][number], below: Draft['nodes'][number]) => {
-        const gap = below.pedestal.x - SLOT / 2
-        return [a.stand, { x: gap, y: a.stand.y }, { x: gap, y: b.stand.y }, b.stand]
-      }
-      for (const node of upper) {
-        const target = nearest(node, lower)
-        connect(node, target, 'down', vertical(node, target, target))
-      }
-      for (const node of lower) {
-        const target = nearest(node, upper)
-        connect(node, target, 'up', vertical(node, target, node))
-      }
-    }
-  }
+  for (const draft of drafts) for (const node of draft.nodes) neighbors[node.id] ??= {}
 
+  // Primero los puentes: su dirección manda en el puesto por el que salen.
   const bridges: LayoutBridge[] = []
   for (const link of links) {
     const a = drafts[link.from]
@@ -394,13 +460,32 @@ export function buildWorldLayout(tree: SubjectTree): WorldLayout {
     const entry = gate(b, back, link.entryRow)
     const outward = landing(a, exit, link.out)
     const inward = landing(b, entry, back)
+    a.island.road.push(outward)
+    b.island.road.push(inward)
     const ends: [Point, Point] = [{ ...outward.at(-1)! }, { ...inward.at(-1)! }]
     const flat = Math.abs(ends[1].x - ends[0].x) >= 2 * Math.abs(ends[1].y - ends[0].y)
     const styles = (['lights', 'walkway', 'cable'] as const).filter((style) => (flat || style !== 'cable') && style !== bridges.at(-1)?.style)
     bridges.push({ from: link.from, to: link.to, ends, style: styles[Math.floor(random() * styles.length)] })
-    const there = [exit.stand, ...outward, ...[...inward].reverse(), entry.stand]
+    const there = [...outward, ...[...inward].reverse()]
     connect(exit, entry, link.out, there.map((point) => ({ ...point })))
     connect(entry, exit, back, [...there].reverse().map((point) => ({ ...point })))
+  }
+
+  // Después el sendero de cada isla, que recorre los puestos en orden (y vuelve al primero si son tres o más), y
+  // los vecinos que quedan libres según dónde está cada puesto: «derecha» lleva al de la derecha.
+  for (const draft of drafts) {
+    const stations = draft.nodes.filter(({ artifactId }) => artifactId)
+    const open = stations.length === 2
+    const trails = stations.length < 2 ? [] : (open ? [0] : stations.map((_, i) => i))
+      .map((i) => trail(draft, stations[i], stations[(i + 1) % stations.length], open))
+    draft.island.road.unshift(...trails)
+    stations.forEach((node, i) => {
+      for (const direction of Object.keys(AXES) as Direction[]) {
+        if (neighbors[node.id][direction]) continue
+        const target = toward(node.stand, stations.filter((other) => other !== node), direction)
+        if (target) connect(node, target, direction, along(trails, i, stations.indexOf(target)))
+      }
+    })
   }
 
   const nodes: LayoutNode[] = drafts.flatMap(({ nodes }) => nodes.map(({ row: _row, col: _col, ...node }) => node))
