@@ -448,35 +448,30 @@ body.modo-clase #arbol, body.modo-clase .centro, body.modo-clase #chat, body.mod
 .nota-ia summary { font-size: 12px; color: var(--suave); cursor: pointer; }
 .nota-ia input { margin-top: 4px; }
 
-/* ---------- material del profe y temas con IA (topicGen.js) ---------- */
-.anadir-grupo { display: flex; flex-wrap: wrap; }
-.anadir-ia { color: #c5b3ee; }
-.topic-gen, .materials { display: grid; gap: 10px; min-width: min(640px, 80vw); }
-.topic-gen label, .materials label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
-.gen-options { display: grid; grid-template-columns: 1.2fr 1.2fr .6fr; gap: 10px; }
-.materials-pick { border: 1px solid var(--borde); border-radius: 8px; padding: 6px 10px; display: grid; gap: 4px; }
-.materials-pick label, .plan-prereqs label, .material-chat { display: inline-flex !important; align-items: center; gap: 4px; font-weight: 400 !important; }
-.materials-pick input, .plan-prereqs input, .material-chat input { width: auto; }
-.topic-gen .botones { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.plan-summary { margin: 0; padding: 8px 10px; background: var(--ia-suave); border-radius: 8px; font-size: 13px; }
-.plan-list { margin: 0; padding-left: 22px; display: grid; gap: 10px; max-height: 52vh; overflow: auto; }
-.plan-item { display: grid; gap: 6px; }
-.plan-row { display: grid; grid-template-columns: 1fr 120px auto; gap: 6px; }
-.plan-meta { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; color: var(--suave); }
-.plan-prereqs { display: inline-flex; gap: 8px; align-items: center; }
-.job-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.job-item { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; padding: 8px 10px; border: 1px solid var(--borde); border-radius: 8px; }
-.job-item details { grid-column: 1 / -1; font-size: 12px; color: var(--mal); }
-.job-item.working .job-status { color: var(--ia); }
-.job-item.ok { border-color: var(--ok); background: var(--ok-suave); }
-.job-item.error { border-color: var(--mal); background: var(--mal-suave); }
-.job-item .chip { color: var(--suave); }
-.materials-list { display: grid; gap: 6px; }
-.material { display: grid; grid-template-columns: 1fr auto auto auto; gap: 10px; align-items: center; padding: 6px 10px; border: 1px solid var(--borde); border-radius: 8px; }
-.material-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.material small { color: var(--suave); }
-.upload { justify-self: start; cursor: pointer; padding: 6px 12px; border: 1px dashed var(--ia); border-radius: 8px; color: var(--ia); }
-.upload input { display: none; }
+/* ---------- chat: material del profe (📎) y planes de varios niveles (chatTools.js) ---------- */
+.chat-material { display: flex; flex-wrap: wrap; gap: 4px; }
+.chat-material:empty { display: none; }
+.chip-mat { display: inline-flex; align-items: center; max-width: 100%; border: 1px solid #cfc3ee; background: var(--ia-suave); border-radius: 999px; font-size: 11.5px; }
+.chip-mat.apagado { background: transparent; border-style: dashed; opacity: .6; }
+.chip-mat.subiendo { padding: 2px 8px; color: var(--suave); }
+.chip-mat button { border: 0; background: none; padding: 2px 6px; font-size: inherit; border-radius: 999px; }
+.chip-mat-nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 190px; }
+.chip-mat-borrar { color: var(--suave); }
+.chip-mat-borrar:hover { color: var(--mal); background: none !important; }
+.chat-clip { border: 0; background: none; padding: 4px 6px; font-size: 16px; align-self: flex-end; }
+.prop.plan .plan-resumen { color: var(--suave); }
+.plan-niveles { margin: 2px 0; padding-left: 20px; display: grid; gap: 3px; }
+.plan-niveles details { font-size: 11.5px; color: var(--mal); }
+.chip-kind { font-size: 10.5px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--borde); }
+.chip-kind.theory { color: #3b5bdb; border-color: #bac8ff; }
+.chip-kind.practice { color: #2b8a3e; border-color: #b2f2bb; }
+.plan-req { color: var(--suave); }
+.nivel-estado { font-size: 11.5px; color: var(--ia); }
+.nivel-estado.saved { color: var(--ok); }
+.nivel-estado.failed { color: var(--mal); }
+.prop.plan.estado-hecho { border-left-color: var(--ok); }
+.prop.plan.estado-descartado, .prop.plan.estado-sustituido { border-left-color: var(--borde); opacity: .6; }
+.prop.plan.estado-fallido { border-left-color: var(--mal); }
 
 /* ===== Mi clase: preguntas más falladas → nivel de refuerzo ===== */
 .lista-preguntas { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }

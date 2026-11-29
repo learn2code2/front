@@ -3,6 +3,9 @@
 //   - "responder": solo contesta en el chat.
 //   - "editar": devuelve el artifact modificado → vista previa en el lienzo.
 //   - "crear": devuelve un artifact nuevo para el tema → vista previa en el lienzo.
+//   - "tema": varios artifacts (un tema entero, existente o nuevo) → el back propone un plan, que sale
+//     como tarjeta en el chat; se cambia pidiéndolo en el chat y, al aceptarlo, el back genera los
+//     niveles en segundo plano (chatTools.js).
 // Todo documento pasa por el mismo validador que las ediciones del profe; si falla,
 // se le devuelven los errores para que lo corrija. El profe acepta o descarta.
 //
@@ -11,6 +14,7 @@
 import { CATALOGO, LAYOUTS, COMUNES, FORMATO, EVENTOS_REGLA, ACCIONES_REGLA } from '../schema/catalogo.js';
 import { validar } from '../schema/validar.js';
 import { md } from '../schema/md.js';
+import { MAX_ARTIFACTS, POLL_MS } from './chatTools.js';
 
 const CLAVE = 'aula-editor.ia';
 const MAX_REINTENTOS = 2;
@@ -72,10 +76,22 @@ Responde SIEMPRE con este JSON:
   "documento": el artifact completo si accion es "editar" o "crear"; null si es "responder" o "tema" }
 - "editar": modifica el artifact actual. Conserva los ids y todo lo que el profe no pidió cambiar.
 - "crear": solo si el profe pide UN artifact NUEVO. Será para el tema actual.
-- "tema": si el profe pide VARIOS artifacts, todos los niveles de un tema o un tema entero (p. ej. «hazme todos
-  los artifacts del tema», «crea el tema de bucles con teoría y prácticas»). NO metas varios contenidos en un
-  solo artifact ni modifiques el actual: responde "tema" con documento null; el editor preparará un plan con un
-  artifact por parte. En "mensaje" di en una frase qué artifacts tendría el tema.
+- Si el profe ha subido material (te llega como mensaje de sistema), básate en él.
+- "tema": si el profe pide VARIOS artifacts, todos los niveles de un tema, un tema nuevo, o quiere cambiar el
+  plan_pendiente (p. ej. «hazme todo el tema», «crea el tema de funciones con teoría y prácticas», «quita el 3»,
+  «añade uno de huecos»). NO metas varios contenidos en un solo artifact ni modifiques el actual. Responde
+  documento null y además:
+  "tema": { "topic_id": id de temas_de_la_asignatura si es para un tema que ya existe (el del artifact abierto si
+              no nombra otro), o null,
+            "titulo_nuevo": título corto si pide un tema que no existe; si no, null,
+            "descripcion": una frase sobre el tema nuevo, o "",
+            "pedido": lo que quiere el profe para ese tema, en una petición completa y autosuficiente (si cambia
+              el plan_pendiente, solo el cambio),
+            "revisa_plan": true si pide cambiar el plan_pendiente; si no, false,
+            "idioma": "ca" | "es" | "en" (el idioma en que escribe el profe, salvo que pida otro),
+            "lenguaje": lenguaje de programación ("python" si no dice otro),
+            "max_niveles": cuántos niveles pide (6 si no lo dice; como mucho ${MAX_ARTIFACTS}) }
+  En "mensaje", una frase con lo que vas a preparar: el editor enseñará el plan para que lo revise.
 - "responder": preguntas, opiniones o dudas, sin cambiar nada.
 - En "mensaje" explica en 1-3 frases qué has hecho o qué propones. No repitas el JSON.
 - Si te indican un objeto seleccionado, céntrate en él salvo que la petición diga otra cosa.
@@ -95,7 +111,7 @@ ${JSON.stringify(ejemplo)}`;
   return sistemaCache;
 }
 
-// The teacher's material ticked «Usar en el chat» (topicGen.js): the back adds its text to the prompt.
+// The active material of the subject (chatTools.js, chips above the chat box): the back adds its text to the prompt.
 let chatMaterials = () => null;
 
 async function llamarIA(config, mensajes) {
@@ -118,10 +134,13 @@ async function llamarIA(config, mensajes) {
 }
 
 /** Un turno de chat: llamada + validación + reintento con los errores. */
-async function conversar({ historial, prompt, documento, seleccion, tema, forzarCrear }, config, progreso) {
+async function conversar({ historial, prompt, documento, seleccion, tema, forzarCrear, temas = [], planPendiente = null }, config, progreso) {
   const contexto = {
     peticion_del_profesor: prompt,
     tema: tema?.title ?? null,
+    tema_id: tema?.id ?? null,
+    temas_de_la_asignatura: temas.map((t) => ({ id: t.id, titulo: t.title, niveles: t.artifacts.map((a) => a.title) })),
+    plan_pendiente: planPendiente,
     otros_artifacts_del_tema: tema?.artifacts.map((a) => a.title) ?? [],
     objeto_seleccionado: seleccion ?? null,
     documento_actual: forzarCrear ? null : documento ?? null,
@@ -139,7 +158,7 @@ async function conversar({ historial, prompt, documento, seleccion, tema, forzar
     uso.entrada += r.uso.prompt_tokens ?? 0; uso.salida += r.uso.completion_tokens ?? 0; uso.llamadas++;
     let res;
     try { res = JSON.parse(r.texto); } catch { res = null; }
-    if (res?.accion === 'tema') return { mensaje: String(res.mensaje ?? ''), accion: 'tema', uso };
+    if (res?.accion === 'tema' && !forzarCrear) return { mensaje: String(res.mensaje ?? ''), accion: 'tema', tema: res.tema ?? {}, uso };
     const accion = ['editar', 'crear'].includes(res?.accion) ? res.accion : 'responder';
     if (res && accion === 'responder') return { mensaje: String(res.mensaje ?? ''), accion, uso };
     const errores = !res ? ['la respuesta no es JSON válido'] : !res.documento ? ['falta "documento"'] : validar(res.documento);
@@ -190,7 +209,8 @@ function sugerencias(sel) {
  */
 export function montarChat(contenedor, api) {
   const { h } = api;
-  if (api.material) chatMaterials = api.material;
+  const tools = api.herramientas ?? null; // chatTools.js: material y planes de varios niveles
+  if (tools) chatMaterials = () => tools.chatMaterials();
   let config = leerConfig();
   let ocupado = false;
   const conversaciones = new Map(); // artId → [{ rol, texto, propuesta?, estado? }]
@@ -201,10 +221,129 @@ export function montarChat(contenedor, api) {
   const contexto = h('div', { class: 'chat-contexto' });
   const entrada = h('textarea', { rows: 1, placeholder: 'Escribe a la IA…', 'aria-label': 'Mensaje para la IA' });
   const enviarBtn = h('button', { class: 'chat-enviar', title: 'Enviar (Enter)', 'aria-label': 'Enviar' }, '↑');
+  // Material del profe: 📎 sube ficheros a la asignatura; los chips activos van con cada petición.
+  const chipsMaterial = h('div', { class: 'chat-material' });
+  const ficheros = h('input', { type: 'file', multiple: true, hidden: true, accept: '.pdf,.docx,.txt,.md,.csv,.py,.java,.js,.ts,.c,.cpp,.html,.sql,.tex' });
+  const clip = h('button', { class: 'chat-clip', title: 'Subir material (PDF, Word, apuntes, código): la IA se basará en él', 'aria-label': 'Subir material', onclick: () => ficheros.click() }, '📎');
   contenedor.replaceChildren(
     h('div', { class: 'chat-cab' }, h('span', { class: 'ia-chispa' }, '✦'), h('strong', {}, 'Asistente')),
     lista,
-    h('div', { class: 'chat-pie' }, sugeridas, h('div', { class: 'chat-caja' }, contexto, h('div', { class: 'chat-fila' }, entrada, enviarBtn))));
+    h('div', { class: 'chat-pie' }, sugeridas, h('div', { class: 'chat-caja' }, chipsMaterial, contexto,
+      h('div', { class: 'chat-fila' }, ...(tools ? [clip, ficheros] : []), entrada, enviarBtn))));
+
+  async function pintarMaterial() {
+    if (!tools) return;
+    chipsMaterial.replaceChildren(...tools.list().map((m) => h('span', {
+      class: `chip-mat ${m.active ? '' : 'apagado'} ${m.subiendo ? 'subiendo' : ''}`,
+      title: m.subiendo ? 'Subiendo…' : `${m.filename} · ${m.chars?.toLocaleString() ?? ''} caracteres · ${m.active ? 'la IA lo usa (clic para no usarlo)' : 'la IA no lo usa (clic para usarlo)'}`,
+    },
+    h('button', { class: 'chip-mat-nombre', disabled: m.subiendo, onclick: () => { tools.toggle(m.id); pintarMaterial(); } }, `📄 ${m.filename}`),
+    m.subiendo ? null : h('button', { class: 'chip-mat-borrar', title: 'Borrar de la asignatura', 'aria-label': `Borrar ${m.filename}`, onclick: async () => {
+      if (!confirm(`¿Borrar «${m.filename}» de la asignatura? La IA dejará de usarlo.`)) return;
+      try { await tools.remove(m.id); } catch (e) { historial().push({ rol: 'error', texto: e.message }); pintarLista(); }
+      pintarMaterial();
+    } }, '✕'))));
+  }
+  ficheros.onchange = async () => {
+    for (const file of [...ficheros.files]) {
+      const marca = h('span', { class: 'chip-mat subiendo' }, `⏳ ${file.name}`);
+      chipsMaterial.append(marca);
+      try { await tools.upload(file); }
+      catch (e) { historial().push({ rol: 'error', texto: `${file.name}: ${e.message}` }); pintarLista(); }
+      marca.remove(); pintarMaterial();
+    }
+    ficheros.value = '';
+  };
+  if (tools) tools.load().then(pintarMaterial, () => {});
+
+  // ---------- planes de varios niveles (acción "tema") ----------
+  const ESTADO_NIVEL = { pending: 'en cola', generating: 'escribiendo…', ready: 'guardando…', saved: '✓', failed: '✗ no se pudo' };
+  const todosLosMensajes = () => [...conversaciones.values()].flat();
+  /** El último plan sin aceptar ni descartar: lo que el profe cambia con «quita el 3». */
+  function planPendiente() {
+    return todosLosMensajes().filter((m) => m.plan && m.estado === 'pendiente').at(-1) ?? null;
+  }
+  async function proponerPlan(m, t = {}, pedidoProfe, temaActual) {
+    const pendiente = planPendiente();
+    const revisa = Boolean(t.revisa_plan && pendiente);
+    let destino;
+    if (revisa) destino = pendiente.plan.destino;
+    else {
+      const existente = (api.temas?.() ?? []).find((x) => x.id === t.topic_id);
+      const nuevo = typeof t.titulo_nuevo === 'string' ? t.titulo_nuevo.trim().slice(0, 120) : '';
+      if (existente) destino = { topic_id: existente.id, titulo: existente.title };
+      else if (nuevo) destino = { new_topic: { title: nuevo, description: String(t.descripcion ?? '').slice(0, 1000) }, titulo: nuevo, nuevo: true };
+      else if (temaActual) destino = { topic_id: temaActual.id, titulo: temaActual.title };
+      else destino = { new_topic: { title: 'Nuevo tema', description: '' }, titulo: 'Nuevo tema', nuevo: true };
+    }
+    const anterior = revisa ? pendiente.plan.peticion : null;
+    const peticion = {
+      prompt: String(t.pedido || pedidoProfe).slice(0, 4000),
+      material_ids: tools.activeIds(),
+      locale: ['ca', 'es', 'en'].includes(t.idioma) ? t.idioma : anterior?.locale ?? api.locale ?? 'es',
+      language: String(t.lenguaje || anterior?.language || 'python').slice(0, 40),
+      ...(destino.topic_id ? { topic_id: destino.topic_id } : { new_topic: destino.new_topic }),
+    };
+    const maximo = Math.min(MAX_ARTIFACTS, Math.max(1, Number(t.max_niveles) || 6));
+    const plan = await tools.plan({
+      ...peticion, max_artifacts: maximo,
+      ...(revisa ? { previous_plan: { summary: pendiente.plan.summary, artifacts: pendiente.plan.items } } : {}),
+    });
+    if (!plan.artifacts.length) throw new Error('la IA no ha propuesto ningún nivel');
+    if (revisa) pendiente.estado = 'sustituido';
+    m.plan = { destino, peticion: revisa ? { ...anterior, prompt: `${anterior.prompt}\n${peticion.prompt}`, material_ids: peticion.material_ids } : peticion, summary: plan.summary, items: plan.artifacts };
+    m.estado = 'pendiente';
+  }
+  async function generarPlan(m) {
+    m.estado = 'generando'; m.error = null; pintarLista();
+    try {
+      m.trabajo = await tools.generate({ ...m.plan.peticion, artifacts: m.plan.items });
+      setTimeout(() => seguirTrabajo(m), POLL_MS);
+    } catch (e) { m.estado = 'pendiente'; m.error = e.message; }
+    pintarLista();
+  }
+  async function seguirTrabajo(m) {
+    try { m.trabajo = await tools.job(m.trabajo.id); }
+    catch (e) { m.estado = 'fallido'; m.error = e.message; pintarLista(); return; }
+    if (m.trabajo.status === 'running') { pintarLista(); setTimeout(() => seguirTrabajo(m), POLL_MS); return; }
+    m.creados = m.trabajo.items.filter((x) => x.status === 'saved').map((x) => x.artifact_id);
+    m.estado = m.creados.length ? 'hecho' : 'fallido';
+    pintarLista();
+    if (m.creados.length) await api.recargar?.();
+  }
+  function tarjetaPlan(m) {
+    const p = m.plan;
+    const items = m.trabajo?.items;
+    const n = p.items.length;
+    const pie = {
+      pendiente: () => [
+        h('button', { class: 'mini ia', onclick: () => generarPlan(m) }, `✦ Generar ${n} ${n === 1 ? 'nivel' : 'niveles'}`),
+        h('button', { class: 'mini', onclick: () => { m.estado = 'descartado'; pintarLista(); } }, 'Descartar'),
+        h('span', { class: 'prop-vista' }, 'Para cambiarlo, pídelo aquí'),
+      ],
+      generando: () => [h('span', { class: 'prop-vista' }, 'Generando y validando cada nivel (alrededor de un minuto)…')],
+      hecho: () => [
+        h('span', {}, `✓ ${m.creados.length} de ${n} ${n === 1 ? 'nivel creado' : 'niveles creados'} en «${m.trabajo.topic_title}»`),
+        h('button', { class: 'mini ia', onclick: () => api.abrir?.(m.creados[0]) }, 'Abrir el primero'),
+      ],
+      fallido: () => [h('span', { class: 'prop-error' }, 'No se ha podido crear ningún nivel.')],
+      descartado: () => [h('span', { class: 'prop-vista' }, 'Descartado')],
+      sustituido: () => [h('span', { class: 'prop-vista' }, 'Sustituido por el plan nuevo')],
+    }[m.estado] ?? (() => []);
+    return h('div', { class: `prop plan estado-${m.estado}` },
+      h('div', { class: 'prop-titulo' }, `${p.destino.nuevo ? 'Tema nuevo' : 'Tema'} «${p.destino.titulo}» · ${n} ${n === 1 ? 'nivel' : 'niveles'}`),
+      p.summary ? h('div', { class: 'plan-resumen' }, p.summary) : null,
+      h('ol', { class: 'plan-niveles' }, p.items.map((it, i) => {
+        const st = items?.[i];
+        return h('li', { title: it.goal },
+          h('span', { class: `chip-kind ${it.kind}` }, it.kind === 'theory' ? 'teoría' : 'práctica'), ` ${it.title}`,
+          it.prerequisites.length ? h('small', { class: 'plan-req', title: 'Requiere antes' }, ` ← ${it.prerequisites.map((x) => x + 1).join(', ')}`) : null,
+          st ? h('span', { class: `nivel-estado ${st.status}` }, ` ${ESTADO_NIVEL[st.status] ?? st.status}`) : null,
+          st?.errors?.length ? h('details', {}, h('summary', {}, 'Por qué'), st.errors.slice(0, 5).map((e) => h('div', {}, e))) : null);
+      })),
+      m.error ? h('div', { class: 'prop-error' }, `⚠ ${m.error}`) : null,
+      h('div', { class: 'prop-botones' }, pie()));
+  }
 
   const historial = () => {
     const id = api.artId() ?? '_';
@@ -219,11 +358,7 @@ export function montarChat(contenedor, api) {
     const el = h('div', { class: 'msg ia' }, h('div', { class: 'msg-texto' }));
     el.firstChild.innerHTML = md(m.texto || (m.propuesta ? 'Aquí tienes mi propuesta.' : '…'));
     if (m.propuesta) el.append(tarjeta(m));
-    if (m.planTema) el.append(h('div', { class: 'prop' },
-      h('div', { class: 'prop-titulo' }, `Tema «${m.planTema.tema?.title ?? ''}»: varios niveles`),
-      h('div', { class: 'prop-botones' },
-        h('button', { class: 'mini ia', onclick: () => api.generarTema?.(m.planTema.tema, m.planTema.pedido) }, '✦ Preparar el plan del tema'),
-        h('span', { class: 'prop-vista' }, 'Un nivel por parte; el actual no se toca'))));
+    if (m.plan) el.append(tarjetaPlan(m));
     return el;
   }
 
@@ -260,8 +395,8 @@ export function montarChat(contenedor, api) {
   function bienvenida() {
     return h('div', { class: 'chat-vacio' },
       h('div', { class: 'chat-vacio-ico' }, '✦'),
-      h('strong', {}, api.documento() ? 'Pídeme cambios en este artifact' : 'Elige un artifact o pídeme uno nuevo'),
-      h('p', {}, 'Las propuestas se ven en el lienzo antes de aplicarlas. Selecciona un objeto para hablar solo de él.'),
+      h('strong', {}, 'Pídeme cambios, un nivel nuevo o un tema entero'),
+      h('p', {}, 'Los cambios se ven en el lienzo antes de aplicarlos; los temas, como un plan que puedes ajustar. Con 📎 subes apuntes o PDFs para que me base en ellos.'),
       avisoBack);
   }
 
@@ -270,7 +405,7 @@ export function montarChat(contenedor, api) {
     contexto.replaceChildren(...(sel
       ? [h('span', { class: 'chip-ctx' }, `Sobre ${sel.id}`, h('button', { title: 'Hablar del artifact entero', 'aria-label': 'Quitar', onclick: () => api.deseleccionar() }, '✕'))]
       : api.documento() ? [h('span', { class: 'chip-ctx suave' }, `Sobre «${api.documento().title}»`)] : []));
-    entrada.placeholder = sel ? `Pide algo sobre ${sel.id}…` : api.documento() ? 'Pide cambios o pregunta…' : 'Pide un artifact nuevo para el tema…';
+    entrada.placeholder = sel ? `Pide algo sobre ${sel.id}…` : 'Pide cambios, un nivel nuevo o un tema entero…';
     sugeridas.replaceChildren(...(api.documento() && !ocupado ? sugerencias(sel).slice(0, 3) : []).map((t) => h('button', { class: 'chip-sug', onclick: () => enviar(t) }, t)));
   }
 
@@ -289,19 +424,27 @@ export function montarChat(contenedor, api) {
     const previos = msgs.filter((m) => m.rol === 'profe' || m.rol === 'ia');
     msgs.push({ rol: 'profe', texto });
     const pensando = { rol: 'pensando', texto: 'Pensando…' };
+    const quitarPensando = () => { const i = msgs.indexOf(pensando); if (i >= 0) msgs.splice(i, 1); };
     msgs.push(pensando);
     entrada.value = ''; autoAlto();
     ocupado = true; enviarBtn.disabled = true; pintarContexto(); pintarLista();
     const documento = api.documento();
     const temaUsado = tema ?? api.temaActual();
     try {
-      const r = await conversar({ historial: previos, prompt: texto, documento, seleccion: api.seleccion()?.id, tema: temaUsado, forzarCrear }, config,
+      const pendiente = planPendiente();
+      const r = await conversar({
+        historial: previos, prompt: texto, documento, seleccion: api.seleccion()?.id, tema: temaUsado, forzarCrear,
+        temas: api.temas?.() ?? [],
+        planPendiente: pendiente ? { tema: pendiente.plan.destino.titulo, niveles: pendiente.plan.items.map((x, i) => `${i + 1}. [${x.kind}] ${x.title}`) } : null,
+      }, config,
         (t) => { pensando.texto = t; pintarLista(); });
-      msgs.splice(msgs.indexOf(pensando), 1);
+      quitarPensando();
       const m = { rol: 'ia', texto: r.mensaje };
-      if (r.accion === 'tema' && api.generarTema && temaUsado) {
-        m.planTema = { tema: temaUsado, pedido: texto };
-        api.generarTema(temaUsado, texto);
+      if (r.accion === 'tema' && tools) {
+        pensando.texto = 'Preparando el plan…'; msgs.push(pensando); pintarLista();
+        try { await proponerPlan(m, r.tema, texto, temaUsado); }
+        catch (e) { m.texto = `${r.mensaje}\n\n⚠ No he podido preparar el plan: ${e.message}`; }
+        quitarPensando();
       } else if (r.doc && r.accion !== 'responder') {
         const modo = r.accion === 'crear' || !documento ? 'crear' : 'editar';
         m.propuesta = { modo, doc: r.doc, tema: temaUsado, extra, errores: r.errores, uso: r.uso, resumen: resumenCambios(modo === 'editar' ? documento : null, r.doc) };
@@ -312,7 +455,7 @@ export function montarChat(contenedor, api) {
       }
       msgs.push(m);
     } catch (e) {
-      msgs.splice(msgs.indexOf(pensando), 1);
+      quitarPensando();
       msgs.push({ rol: 'error', texto: e.message });
     } finally {
       ocupado = false; enviarBtn.disabled = false;
