@@ -1,36 +1,47 @@
-import { islandBounds, mapHeight, mapWidth, nodes, stationPosition } from './overworldArt.ts'
+import type { Rect, WorldLayout } from './worldLayout.ts'
 
 type Point = { x: number; y: number }
 export type MapSpace = { width: number; height: number; top: number; bottom: number; pixelRatio: number }
-const tallestIsland = Math.max(...islandBounds.map(({ top, bottom }) => bottom - top))
-const firstStationY = Math.min(...Object.values(nodes).map(({ y }) => y))
+/** Lo que la cámara necesita saber de un mapa generado (worldLayout.ts). */
+export interface MapGeometry {
+  width: number
+  height: number
+  /** Islas que tiene que abarcar el encuadre panorámico. */
+  overview: Rect
+  tallestIsland: number
+  firstStationY: number
+  /** Escala mínima; sin ella, 2 en móvil y 1 en escritorio. */
+  minScale?: number
+  island: (station: string) => Rect
+  stationPosition: (station: string) => Point
+}
+export type MapView = { width: number; height: number; scale: number; originX: number; originY: number }
 
-export function mapViewport(space: MapSpace, focus: Point, station: string, travel?: { to: string; progress: number }) {
-  const overviewScale = Math.floor(Math.min(space.width / mapWidth, space.height / mapHeight))
-  const islandScale = Math.floor((space.bottom - space.top - 16) / tallestIsland)
-  const sceneScale = Math.min(Math.max(1, islandScale), Math.max(space.width <= 760 ? 2 : 1, overviewScale))
+export function mapViewport(map: MapGeometry, space: MapSpace, focus: Point, station: string, travel?: { to: string; progress: number }): MapView {
+  const overviewScale = Math.floor(Math.min(space.width / map.width, space.height / map.height))
+  const islandScale = Math.floor((space.bottom - space.top - 16) / map.tallestIsland)
+  const sceneScale = Math.min(Math.max(1, islandScale), Math.max(map.minScale ?? (space.width <= 760 ? 2 : 1), overviewScale))
   const scale = Math.max(1, Math.floor(sceneScale * space.pixelRatio)) / space.pixelRatio
   const width = Math.ceil(space.width / scale)
   const height = Math.ceil(space.height / scale)
   const top = Math.ceil((space.top + 8) / scale)
   const bottom = Math.floor((space.bottom - 8) / scale)
-  const violet = islandBounds[2]
-  const leftmost = islandBounds[1].left
+  const { left: leftmost, right: rightmost, top: northmost, bottom: southmost } = map.overview
   // El centro del borde superior queda libre entre los dos grupos del HUD.
-  const overviewTop = Math.max(4 - islandBounds[0].top, top + Math.ceil(12 / scale) - firstStationY)
-  const overviewBottom = bottom - violet.bottom
-  const overview = space.width >= 900 && width >= violet.right - leftmost && overviewTop <= overviewBottom
+  const overviewTop = Math.max(4 - northmost, top + Math.ceil(12 / scale) - map.firstStationY)
+  const overviewBottom = bottom - southmost
+  const overview = space.width >= 900 && width >= rightmost - leftmost && overviewTop <= overviewBottom
 
   if (overview) {
-    const originX = Math.max(-leftmost, Math.min(width - violet.right, Math.round((width - mapWidth) / 2)))
-    const originY = Math.max(overviewTop, Math.min(overviewBottom, Math.round((height - mapHeight) / 2)))
+    const originX = Math.max(-leftmost, Math.min(width - rightmost, Math.round((width - map.width) / 2)))
+    const originY = Math.max(overviewTop, Math.min(overviewBottom, Math.round((height - map.height) / 2)))
     return { width, height, scale, originX, originY }
   }
 
   const center = { x: width / 2, y: Math.max(top, (top + bottom) / 2) }
   function stationOffset(id: string) {
-    const bounds = islandBounds[Number(id.split('-')[0]) - 1]
-    const position = stationPosition(id)
+    const bounds = map.island(id)
+    const position = map.stationPosition(id)
     const x = center.x - position.x
     const y = center.y - position.y
     return {
@@ -48,6 +59,26 @@ export function mapViewport(space: MapSpace, focus: Point, station: string, trav
   }
 }
 
-export function projectMapPoint({ x, y }: Point, view: ReturnType<typeof mapViewport>) {
+/** Geometría de cámara de un archipiélago generado. Nunca baja de escala 2: con muchas islas sigue al avatar. */
+export function layoutGeometry(layout: WorldLayout): MapGeometry {
+  const nodes = new Map(layout.nodes.map((node) => [node.id, node]))
+  const bounds = layout.islands.map((island) => island.bounds)
+  const fallback = { left: 0, top: 0, right: layout.width, bottom: layout.height }
+  return {
+    width: layout.width,
+    height: layout.height,
+    overview: bounds.length ? {
+      left: Math.min(...bounds.map(({ left }) => left)), right: Math.max(...bounds.map(({ right }) => right)),
+      top: Math.min(...bounds.map(({ top }) => top)), bottom: Math.max(...bounds.map(({ bottom }) => bottom)),
+    } : fallback,
+    tallestIsland: Math.max(1, ...bounds.map(({ top, bottom }) => bottom - top)),
+    firstStationY: Math.min(layout.height, ...layout.nodes.map(({ pedestal }) => pedestal.y)),
+    minScale: 2,
+    island: (id) => bounds[nodes.get(id)?.island ?? -1] ?? fallback,
+    stationPosition: (id) => nodes.get(id)?.stand ?? { x: layout.width >> 1, y: layout.height >> 1 },
+  }
+}
+
+export function projectMapPoint({ x, y }: Point, view: MapView) {
   return { left: (x + view.originX) * view.scale, top: (y + view.originY) * view.scale }
 }
