@@ -62,7 +62,7 @@ Regla: { "when": { "event": ${EVENTOS_REGLA.join('|')}, "object"?, "if"?: "corre
 let sistemaCache = null;
 async function sistema() {
   if (sistemaCache) return sistemaCache;
-  const ejemplo = await (await fetch('../examples/traza-acumulador.json')).json();
+  const ejemplo = await (await fetch(new URL('../examples/traza-acumulador.json', import.meta.url))).json();
   sistemaCache = `Eres el asistente de un editor de contenido educativo de informática. Hablas con un PROFESOR en español.
 Los contenidos son artifacts: DOCUMENTOS JSON (nunca HTML, CSS ni JavaScript) que un player pinta.
 
@@ -97,7 +97,7 @@ async function llamarIA(config, mensajes) {
     r = await fetch('/api/ai/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: mensajes, ...(config.modelo ? { model: config.modelo } : {}) }),
+      body: JSON.stringify({ messages: mensajes }),
     });
   } catch {
     throw new Error(`No hay conexión con el back. ${ARRANCAR_BACK}`);
@@ -193,8 +193,7 @@ export function montarChat(contenedor, api) {
   const entrada = h('textarea', { rows: 1, placeholder: 'Escribe a la IA…', 'aria-label': 'Mensaje para la IA' });
   const enviarBtn = h('button', { class: 'chat-enviar', title: 'Enviar (Enter)', 'aria-label': 'Enviar' }, '↑');
   contenedor.replaceChildren(
-    h('div', { class: 'chat-cab' }, h('span', { class: 'ia-chispa' }, '✦'), h('strong', {}, 'Asistente'), h('span', { class: 'sep' }),
-      h('button', { class: 'mini', title: 'Configurar la IA', onclick: () => configurar() }, '⚙')),
+    h('div', { class: 'chat-cab' }, h('span', { class: 'ia-chispa' }, '✦'), h('strong', {}, 'Asistente')),
     lista,
     h('div', { class: 'chat-pie' }, sugeridas, h('div', { class: 'chat-caja' }, contexto, h('div', { class: 'chat-fila' }, entrada, enviarBtn))));
 
@@ -268,23 +267,6 @@ export function montarChat(contenedor, api) {
     return e;
   }
 
-  async function configurar() {
-    const e = await comprobarBack();
-    const modelo = h('input', { placeholder: e.openai_model ? `${e.openai_model} (el del back)` : 'el del back', value: config.modelo });
-    const fila = (ok, texto) => h('div', { class: `estado-servicio ${ok ? 'ok' : 'mal'}` }, ok ? '✓ ' : '✗ ', texto);
-    api.abrirModal('Configurar la IA', h('div', { class: 'form-ia' },
-      h('p', { class: 'ayuda' }, 'Las claves de OpenAI y ElevenLabs viven solo en el .env del back. El navegador nunca las ve.'),
-      fila(e.conectado, e.conectado ? 'Back conectado' : `Back sin conexión · ${ARRANCAR_BACK}`),
-      fila(e.openai, e.openai ? 'OpenAI configurado' : 'Falta OPENAI_API_KEY en back/.env'),
-      fila(e.elevenlabs, e.elevenlabs ? 'ElevenLabs configurado' : 'Falta ELEVEN_LABS_KEY en back/.env'),
-      h('label', {}, 'Modelo (opcional)', modelo),
-      h('div', { class: 'botones' }, h('button', { class: 'primario', onclick: () => {
-        config = { modelo: modelo.value.trim() };
-        try { localStorage.setItem(CLAVE, JSON.stringify(config)); } catch { /* sin almacenamiento */ }
-        api.cerrarModal(); entrada.focus();
-      } }, 'Guardar'))));
-  }
-
   async function enviar(texto, { forzarCrear = false, tema = null } = {}) {
     texto = texto.trim();
     if (!texto || ocupado) return;
@@ -313,7 +295,7 @@ export function montarChat(contenedor, api) {
       msgs.push(m);
     } catch (e) {
       msgs.splice(msgs.indexOf(pensando), 1);
-      msgs.push({ rol: 'error', texto: e.message, accion: { texto: 'Ver estado', fn: configurar } });
+      msgs.push({ rol: 'error', texto: e.message });
     } finally {
       ocupado = false; enviarBtn.disabled = false;
       pintarContexto(); pintarLista();
