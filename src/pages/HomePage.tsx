@@ -6,7 +6,7 @@ import { MOCK_JOIN_CODES } from '../services/worldMocks.ts'
 import { ApiError, joinSubject, listSubjects, normalizeJoinCode, USE_MOCKS } from '../services/worldApi.ts'
 import { logout, me } from '../services/session.ts'
 import type { SubjectSummary, User } from '../types/db.ts'
-import './joinPage.css'
+import './homePage.css'
 
 const lastCodeKey = 'code2escape:v1:last-join-code'
 // Los códigos de prueba solo se enseñan en desarrollo y mientras los datos salen de los mocks.
@@ -60,10 +60,10 @@ function StudentSubjects({ onUnauthorized }: { onUnauthorized: () => void }) {
   </ul>
 }
 
-// Portada (/) y entrada por código (/join): sin sesión, el login; el profe se va a su menú; el alumno ve sus
-// archipiélagos y puede unirse a otro con el join_code que le ha dado el profe.
-// Con initialCode (ruta /join/:joinCode) se intenta entrar nada más tener sesión de alumno.
-export function JoinPage({ initialCode, onJoined, onTeacher }: {
+// Portada (/), el único home: sin sesión, el login; el profe se va a su menú; el alumno ve sus
+// archipiélagos y, en la misma pantalla, puede unirse a otro con el join_code que le ha dado el profe.
+// Con initialCode (enlace /join/:joinCode que reparte el profe) se intenta entrar nada más tener sesión de alumno.
+export function HomePage({ initialCode, onJoined, onTeacher }: {
   initialCode?: string; onJoined: (subjectId: string) => void; onTeacher: () => void
 }) {
   const [user, setUser] = useState<User | null | 'loading' | 'error'>(USE_MOCKS ? MOCK_STUDENT : 'loading')
