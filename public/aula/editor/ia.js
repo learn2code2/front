@@ -368,7 +368,7 @@ export function montarChat(contenedor, api) {
     const pintar = () => {
       caja.className = `prop estado-${m.estado}`;
       caja.replaceChildren(...[
-        h('div', { class: 'prop-titulo' }, p.modo === 'crear' ? `Nuevo artifact · «${p.doc.title}»` : 'Cambios propuestos'),
+        h('div', { class: 'prop-titulo' }, p.modo === 'crear' ? `Nivel nuevo · «${p.doc.title}»` : 'Cambios propuestos'),
         p.extra?.refuerzo ? h('div', { class: 'prop-refuerzo' }, `Refuerzo: irá justo después de la sala ${p.extra.sala} (opcional, no bloquea a nadie). Al añadirlo podrás avisar a ${p.extra.alumnos.length} alumno${p.extra.alumnos.length === 1 ? '' : 's'} que fallaron.`) : null,
         p.errores ? h('div', { class: 'prop-error' }, `⚠ Sigue con ${p.errores.length} error(es): ${p.errores[0]}`) : null,
         h('ul', {}, p.resumen.map((x) => h('li', {}, x))),
@@ -403,7 +403,7 @@ export function montarChat(contenedor, api) {
   function pintarContexto() {
     const sel = api.seleccion();
     contexto.replaceChildren(...(sel
-      ? [h('span', { class: 'chip-ctx' }, `Sobre ${sel.id}`, h('button', { title: 'Hablar del artifact entero', 'aria-label': 'Quitar', onclick: () => api.deseleccionar() }, '✕'))]
+      ? [h('span', { class: 'chip-ctx' }, `Sobre ${sel.id}`, h('button', { title: 'Hablar del nivel entero', 'aria-label': 'Quitar', onclick: () => api.deseleccionar() }, '✕'))]
       : api.documento() ? [h('span', { class: 'chip-ctx suave' }, `Sobre «${api.documento().title}»`)] : []));
     entrada.placeholder = sel ? `Pide algo sobre ${sel.id}…` : 'Pide cambios, un nivel nuevo o un tema entero…';
     sugeridas.replaceChildren(...(api.documento() && !ocupado ? sugerencias(sel).slice(0, 3) : []).map((t) => h('button', { class: 'chip-sug', onclick: () => enviar(t) }, t)));

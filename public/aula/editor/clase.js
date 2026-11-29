@@ -123,7 +123,7 @@ export function montarClase(raiz, api) {
     const islas = new Map();
     for (const a of resultados.artifacts) {
       const [isla] = String(a.room_id ?? '').split('-');
-      if (!islas.has(isla)) islas.set(isla, { name: `Isla ${isla}`, rooms: [] });
+      if (!islas.has(isla)) islas.set(isla, { name: `Tema ${isla}`, rooms: [] });
       islas.get(isla).rooms.push({ id: a.room_id });
     }
     const mundo = [...islas.values()];
@@ -146,7 +146,7 @@ export function montarClase(raiz, api) {
           h('b', {}, a?.started ? `${Math.round(a.completion_rate * 100)}%` : '—'),
           h('small', {}, a ? (atascados ? `⚠ ${atascados} atascado${atascados > 1 ? 's' : ''}` : top && top.students >= 2 ? nombreError(top.id) : `${a.completed}/${a.started}`) : ''));
         })))),
-      h('div', { class: 'leyenda' }, '🟩 bien · 🟨 a vigilar · 🟥 atascados o menos del 60 %', salaFiltro ? h('button', { class: 'mini', onclick: () => { salaFiltro = null; pintar(); } }, '✕ Quitar filtro de sala') : null));
+      h('div', { class: 'leyenda' }, '🟩 bien · 🟨 a vigilar · 🟥 atascados o menos del 60 %', salaFiltro ? h('button', { class: 'mini', onclick: () => { salaFiltro = null; pintar(); } }, '✕ Quitar filtro de nivel') : null));
   }
 
   // ---------- preguntas más falladas → nivel de refuerzo ----------
@@ -261,7 +261,7 @@ export function montarClase(raiz, api) {
     const sel = h('select', { onchange: (e) => { filtro = e.target.value; pintar(); } }, FILTROS.map(([v, t]) => h('option', { value: v, selected: v === filtro }, t)));
     return h('section', { class: 'clase-bloque alumnos' },
       h('h3', {}, '👩‍🎓 Alumnos', sel),
-      salaFiltro ? h('p', { class: 'ayuda' }, `Sala ${sala(salaFiltro)}: ${artifact(salaFiltro)?.title}`) : null,
+      salaFiltro ? h('p', { class: 'ayuda' }, `Nivel ${sala(salaFiltro)}: ${artifact(salaFiltro)?.title}`) : null,
       lista.length ? h('ul', { class: 'lista-alumnos' }, lista.map((s) => {
         const pendientes = chat.noLeidos(s.id);
         return h('li', {

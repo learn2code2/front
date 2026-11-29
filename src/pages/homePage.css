@@ -1,0 +1,166 @@
+/* Portada (/): pantalla de título sin sesión y home del alumno en el mismo marco. Estética de cartucho: bordes de 2px, sombra dura de 4px
+   y la paleta del juego. */
+.join-cartridge {
+  width: min(100%, 560px); display: grid; gap: 18px; padding: 14px 14px 20px;
+  background: var(--sea); color: var(--desk); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink);
+}
+.join-cartridge :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px }
+.join-label { padding: 16px 16px 18px; background: var(--desk); color: var(--ink); border: 2px solid var(--ink) }
+.join-eyebrow { display: flex; align-items: center; gap: 7px; font: 11px var(--display); letter-spacing: .04em; color: var(--sea) }
+.join-eyebrow svg { width: 16px; height: 16px }
+.join-label h1 { margin-top: 10px; font-size: clamp(26px, 4vw, 38px); outline: none }
+.join-label p { margin-top: 8px; color: #3f5157; font-size: 14px }
+.join-form { display: grid; gap: 8px; padding-inline: 2px }
+.join-form label { font: 11px var(--display); letter-spacing: .06em; color: var(--signal) }
+.join-form input {
+  width: 100%; min-height: 56px; padding: 8px 14px; background: var(--ink); color: var(--signal);
+  border: 2px solid var(--ink); box-shadow: inset 0 0 0 2px #2c5a67;
+  font: 700 clamp(22px, 5vw, 28px) var(--mono); letter-spacing: .12em; text-transform: uppercase;
+}
+.join-form input::placeholder { color: #4f7480; letter-spacing: .12em }
+.join-form input[aria-invalid="true"] { box-shadow: inset 0 0 0 2px #e0876e }
+.join-form input:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px }
+.join-form input.shake { animation: join-shake .36s steps(6) }
+@keyframes join-shake {
+  0%, 100% { translate: 0 }
+  20%, 60% { translate: -8px 0 }
+  40%, 80% { translate: 8px 0 }
+}
+@media (prefers-reduced-motion: reduce) { .join-form input.shake { animation: none } }
+.join-error:empty { display: none }
+.join-error { margin: 0; padding: 8px 10px; background: #4a2f33; color: #ffd8c9; border-left: 4px solid #e0876e; font: 600 13px/1.4 var(--heading) }
+.join-submit {
+  min-height: 52px; margin-top: 4px; padding: 0 16px; background: var(--signal); color: var(--ink);
+  border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); font: 700 17px var(--heading);
+}
+.join-submit:hover:not(:disabled) { background: #ecfaa9 }
+.join-submit:active:not(:disabled) { translate: 2px 2px; box-shadow: 2px 2px 0 var(--ink) }
+.join-submit:disabled { opacity: 1; cursor: progress; background: #a9bd6a }
+.join-dev { font: 10px var(--display); letter-spacing: .05em; color: var(--mint) }
+.join-codes { display: flex; flex-wrap: wrap; gap: 10px }
+.join-chip {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 12px;
+  background: var(--desk); color: var(--ink); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink);
+  font: 700 14px var(--mono); letter-spacing: .05em;
+}
+.join-chip svg { width: 16px; height: 16px }
+.join-last { justify-self: start; font-family: var(--heading); letter-spacing: 0 }
+.join-last strong { font-family: var(--mono) }
+.join-chip:hover:not(:disabled) { background: #f5f2e3 }
+.join-chip:active:not(:disabled) { translate: 2px 2px; box-shadow: 2px 2px 0 var(--ink) }
+
+/* Sesión antes del código: Auth0 / login demo, elegir rol y quién ha entrado. */
+.join-session-text { margin: 0; color: var(--desk); font: 600 14px/1.45 var(--heading) }
+.join-submit { display: inline-flex; align-items: center; justify-content: center; gap: 8px }
+.join-submit svg { width: 18px; height: 18px }
+.join-wide { justify-content: center; font-family: var(--heading); letter-spacing: 0 }
+.join-login { justify-content: center; min-width: 0; padding: 0 6px; white-space: nowrap; font-family: var(--heading); font-size: 13px; letter-spacing: 0 }
+.join-divider { display: flex; align-items: center; gap: 10px; margin-top: 8px; font: 10px var(--display); letter-spacing: .06em; color: var(--mint) }
+.join-divider::before, .join-divider::after { content: ""; flex: 1; height: 2px; background: #3b6874 }
+.join-demos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px }
+.join-who { display: flex; align-items: center; gap: 8px; margin: -6px 2px 0; color: var(--mint); font: 600 13px var(--heading) }
+.join-who svg { width: 16px; height: 16px }
+.join-who button { margin-left: auto; padding: 2px 4px; background: none; border: 0; color: var(--signal); font: 600 13px var(--heading); text-decoration: underline }
+
+/* Archipiélagos del alumno. */
+.join-form-title { font: 11px var(--display); letter-spacing: .06em; color: var(--signal) }
+.join-subjects { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none }
+.join-subject {
+  display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 9px 12px;
+  background: var(--desk); color: var(--ink); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink);
+}
+.join-subject:hover { background: #f5f2e3 }
+.join-subject:active { translate: 2px 2px; box-shadow: 2px 2px 0 var(--ink) }
+.join-subject > span { display: grid; gap: 2px; min-width: 0; margin-right: auto }
+.join-subject strong { font: 700 16px/1.2 var(--heading) }
+.join-subject small { font: 12px/1.35 var(--heading); color: #48605f }
+.join-subject svg { width: 20px; height: 20px; color: var(--sea) }
+
+/* Marco de la portada (TitleFrame), sin sesión y con sesión de alumno: pantalla de título a pantalla completa sobre
+   el archipiélago (TitleBackdrop), con la cabecera flotante y la tarjeta de cartucho en el centro. */
+.title-screen {
+  --title-petrol: #15323b;
+  --title-deep: #0b191e;
+  position: fixed; inset: 0; display: grid; place-items: center; padding: 84px 16px 24px;
+  overflow: hidden auto; background: var(--sea);
+}
+.title-screen :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px }
+.title-backdrop { position: fixed; inset: 0; overflow: hidden; pointer-events: none }
+.title-backdrop canvas { position: absolute; top: 0; left: 0 }
+.title-backdrop::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at center, #14262c00 40%, #14262c8c 100%) }
+
+.title-top { position: absolute; top: 16px; left: 16px; right: 16px; z-index: 1; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px }
+.title-pill {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 14px;
+  background: var(--desk); color: var(--ink); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink);
+  font: 700 14px var(--heading); white-space: nowrap;
+}
+.title-pill strong { font-family: var(--mono) }
+.title-pill svg { width: 18px; height: 18px }
+button.title-pill:hover { background: #f5f2e3 }
+button.title-pill:active { translate: 2px 2px; box-shadow: 2px 2px 0 var(--ink) }
+.title-top .brand { flex: none; margin-right: 0; padding-left: 5px }
+.title-top .brand-icon { width: 33px; height: 30px; background: var(--ink) }
+.title-top .brand strong { font-size: 19px; font-family: var(--heading) }
+.title-actions { position: relative; display: flex; gap: 12px }
+.title-top .wardrobe-trigger {
+  min-height: 48px; max-width: min(28vw, 220px); padding: 4px 12px 4px 6px;
+  background: var(--desk); color: var(--ink); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink);
+}
+.title-top .wardrobe-trigger:hover { background: #f5f2e3 }
+.title-top .wardrobe-trigger:active { translate: 2px 2px; box-shadow: 2px 2px 0 var(--ink) }
+.title-sound { justify-content: center; width: 48px; padding: 0 }
+.title-sound[aria-pressed=true] { background: var(--signal) }
+.title-sound[aria-pressed=true]:hover { background: #ecfaa9 }
+.title-code {
+  position: absolute; top: calc(100% + 12px); right: 0; width: min(320px, calc(100vw - 32px)); padding: 14px;
+  background: var(--title-petrol); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink);
+}
+
+.title-card { position: relative; width: min(100%, 460px); gap: 0; padding: 0; box-shadow: 6px 6px 0 var(--ink) }
+.title-card .join-label { padding: clamp(14px, 2.6vh, 22px) 22px; border: 0; border-bottom: 2px solid var(--ink) }
+.title-card .join-label h1 { margin-top: 6px; font-size: clamp(26px, 2.6vw, 33px) }
+.title-kicker { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px }
+.title-sprite { flex: none; margin-top: -4px; animation: title-idle 3.2s steps(1) infinite }
+.title-sprite canvas { width: 48px }
+@keyframes title-idle {
+  0%, 88% { translate: 0 0 }
+  94% { translate: 0 -2px }
+}
+@media (prefers-reduced-motion: reduce) { .title-sprite { animation: none } }
+
+.title-access { display: grid; gap: 14px; padding: clamp(14px, 2.6vh, 22px) 22px clamp(16px, 3vh, 24px); background: var(--title-petrol) }
+.title-access .join-session { padding: 0 }
+.title-access .join-submit { margin-top: 0; box-shadow: 4px 4px 0 var(--title-deep) }
+.title-access .join-submit:active:not(:disabled) { translate: none; transform: translate(2px, 2px); box-shadow: none }
+.title-access .join-login { min-height: 40px; background: var(--sea); color: var(--desk); border-color: var(--title-deep); box-shadow: 3px 3px 0 var(--title-deep) }
+.title-access .join-login:hover:not(:disabled) { background: #24596a }
+.title-access .join-login:active:not(:disabled) { translate: 2px 2px; box-shadow: 1px 1px 0 var(--title-deep) }
+
+/* Home del alumno dentro del marco: sus asignaturas (con scroll propio si son muchas), el código y su cuenta. */
+.title-access .join-form { padding: 0 }
+.title-access .join-subjects { max-height: max(92px, calc(100vh - 680px)); overflow-y: auto; padding: 0 6px 6px 0; scrollbar-color: #3b6874 transparent }
+.title-access .join-subject { box-shadow: 4px 4px 0 var(--title-deep) }
+.title-access .join-subject:active { box-shadow: 2px 2px 0 var(--title-deep) }
+.title-join .join-divider { margin-top: 0; font: 10px var(--display); color: var(--mint) }
+.title-shortcuts { align-items: center; gap: 8px }
+.title-shortcuts .join-dev { flex-basis: 100% }
+.title-shortcuts .join-chip:not(.join-last) { min-height: 32px; padding: 0 9px; font-size: 12px }
+.title-access .join-chip { min-height: 40px; box-shadow: 3px 3px 0 var(--title-deep) }
+.title-access .join-chip:active:not(:disabled) { translate: 2px 2px; box-shadow: 1px 1px 0 var(--title-deep) }
+.title-access .join-who { margin: 0; padding-top: 12px; border-top: 2px solid #2c5a67 }
+.title-pending { display: flex; align-items: flex-start; gap: 8px; margin: 0; color: var(--signal); font: 600 13px/1.4 var(--heading) }
+.title-pending svg { width: 16px; height: 16px; margin-top: 1px }
+.title-pending strong { font-family: var(--mono) }
+
+/* Ventanas bajas: la tarjeta se compacta para que quepa sin scroll. */
+@media (max-height: 760px) {
+  .title-screen { padding-top: 76px; padding-bottom: 12px }
+  .title-card .join-label p { margin-top: 4px; font-size: 13px; line-height: 1.45 }
+  .title-sprite canvas { width: 36px }
+  .title-access { gap: 10px }
+  .title-access .join-form input { min-height: 46px; font-size: 22px }
+  .title-access .join-submit { min-height: 46px }
+  .title-access .join-subject { min-height: 0; padding-block: 6px }
+  .title-access .join-who { padding-top: 8px }
+}

@@ -25,7 +25,7 @@ const controls = [
   { direction: 'down', icon: ArrowDown, label: 'Abajo' },
   { direction: 'right', icon: ArrowRight, label: 'Derecha' },
 ] as const
-const kindLabel = { theory: 'Teoría', practice: 'Ejercicios' }
+const kindLabel = { theory: 'Teoría', practice: 'Práctica' }
 
 const worldPosition = ({ x, y }: { x: number; y: number }) => ({
   left: `calc(${x}px * var(--map-scale, 1))`, top: `calc(${y}px * var(--map-scale, 1))`,
@@ -36,7 +36,7 @@ function layoutScene(layout: WorldLayout): MapScene {
   const nodes = new Map(layout.nodes.map((node) => [node.id, node]))
   const count = layout.islands.length
   return {
-    label: count === 1 ? 'Una isla rodeada de mar.' : `${count} islas conectadas por puentes.`,
+    label: count === 1 ? 'Mapa de la asignatura: un tema, en una isla.' : `Mapa de la asignatura: ${count} temas, cada uno en una isla unida por puentes.`,
     terrain: layoutTerrainSize(layout),
     drawTerrain: (ctx) => drawLayoutTerrain(ctx, layout),
     draw: (ctx, terrain, avatar, pose, view, time) => drawLayoutOverworld(ctx, terrain, layout, avatar, pose, view, time),
@@ -194,11 +194,11 @@ export function DynamicMap({ tree, avatar, avatarControl, onEnter, busy, preview
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const heading = station ? `PUESTO ${station.label}` : current ? `ISLA ${current.label}` : 'MAPA'
+  const heading = station ? `NIVEL ${station.label}` : current ? `TEMA ${current.label}` : 'MAPA'
   const topic = current ? layout.islands[current.island] : undefined
   const describe = (node: LayoutNode) => {
     const found = node.artifactId ? stations.get(node.artifactId) : undefined
-    if (!found) return `Isla ${node.label} sin puestos`
+    if (!found) return `Tema ${node.label} sin niveles`
     return `${found.label} ${found.artifact.title}${found.completed ? ' (completado)' : found.lock ? ' (bloqueado)' : ''}`
   }
 
@@ -211,9 +211,9 @@ export function DynamicMap({ tree, avatar, avatarControl, onEnter, busy, preview
         {backLink}
       </div>
       <div className="cartridge-progress">
-        <span>{finished}/{playable.length} puestos</span>
+        <span>{finished}/{playable.length} niveles</span>
         <div aria-hidden="true">{playable.map(({ id, artifactId }) => <i key={id} className={completed.has(artifactId!) ? 'filled' : ''} />)}</div>
-        {playable.length > 0 && finished === playable.length && <strong><Trophy aria-hidden="true" /> Expedición completada</strong>}
+        {playable.length > 0 && finished === playable.length && <strong><Trophy aria-hidden="true" /> ¡Asignatura completada!</strong>}
       </div>
       {avatarControl}
       <button type="button" className="cartridge-sound" aria-label="Sonido" aria-pressed={sound} onClick={() => {
@@ -223,7 +223,7 @@ export function DynamicMap({ tree, avatar, avatarControl, onEnter, busy, preview
       }}>{sound ? <Volume2 aria-hidden="true" /> : <VolumeX aria-hidden="true" />}</button>
     </header>
 
-    <section className="cartridge-scene" aria-label="Mapa de exploración" tabIndex={0} ref={section}>
+    <section className="cartridge-scene" aria-label="Mapa de la asignatura" tabIndex={0} ref={section}>
       <OverworldCanvas key={layout.subjectId} scene={scene} space={space} avatar={avatar} selected={selected} journey={journey}
         barrier={barrier} actor={actor} onArrive={arrive}>
         {layout.islands.map(({ topicId, title, biome, label }, i) => <div key={topicId} className="island-label" data-biome={biome}
@@ -260,20 +260,20 @@ export function DynamicMap({ tree, avatar, avatarControl, onEnter, busy, preview
           })}
         </div>
       </div>
-      <aside className={`station-card${journey ? ' travelling' : ''}`} aria-label="Puesto activo">
+      <aside className={`station-card${journey ? ' travelling' : ''}`} aria-label="Nivel seleccionado">
         <div className="station-heading"><span>{heading}</span>{station && <span>{kindLabel[station.artifact.kind]}</span>}</div>
         <h2>{station ? station.artifact.title : topic?.title ?? tree.title}</h2>
-        <p>{station ? `Isla ${station.topicIndex + 1} · ${station.topic.title}` : tree.topics.length ? 'Esta isla todavía no tiene puestos.' : 'Esta asignatura todavía no tiene islas.'}</p>
+        <p>{station ? `Tema ${station.topicIndex + 1} · ${station.topic.title}` : tree.topics.length ? 'Este tema todavía no tiene niveles.' : 'Esta asignatura todavía no tiene temas.'}</p>
         {lock && <p className="station-lock"><Lock aria-hidden="true" /> {lock}</p>}
         {station && (lock
-          ? <button className="button station-entry" type="button" onClick={() => enterStation(selected)}>Entrar a la sala <Lock aria-hidden="true" /></button>
+          ? <button className="button station-entry" type="button" onClick={() => enterStation(selected)}>Empezar el nivel <Lock aria-hidden="true" /></button>
           : <a className="button station-entry primary" href={current ? href(current) : undefined} onClick={(event) => {
             if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
             event.preventDefault()
             enterStation(selected)
-          }}>Entrar a la sala <span aria-hidden="true">↵</span></a>)}
+          }}>Empezar el nivel <span aria-hidden="true">↵</span></a>)}
       </aside>
     </div>
-    <p className="sr-only" aria-live="polite" aria-atomic="true">{station ? `Puesto ${station.label}: ${station.artifact.title}.` : current ? describe(current) : ''}</p>
+    <p className="sr-only" aria-live="polite" aria-atomic="true">{station ? `Nivel ${station.label}: ${station.artifact.title}.` : current ? describe(current) : ''}</p>
   </main>
 }

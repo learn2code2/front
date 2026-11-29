@@ -78,8 +78,8 @@ test('los prerrequisitos bloquean dentro de la isla y desde otra isla, con un mo
   const [first, , third] = ids(base, 1)
   const crossing = ids(base, 3)[1]
   // 2-3 exige 2-1, en la misma isla; 4-2 exige 2-1, que está en otra.
-  assert.equal(artifactLock(base, third), 'Antes completa el puesto 2-1 (Cómo funciona un acumulador).')
-  assert.equal(artifactLock(base, crossing), 'Antes completa el puesto 2-1 (Cómo funciona un acumulador).')
+  assert.equal(artifactLock(base, third), 'Antes completa el nivel 2-1 (Cómo funciona un acumulador).')
+  assert.equal(artifactLock(base, crossing), 'Antes completa el nivel 2-1 (Cómo funciona un acumulador).')
   assert.ok(isArtifactUnlocked(base, ids(base, 3)[0]))
   // Basta con 2-1: la isla 1 sin completar ya no cierra nada.
   const progressed = await tree('CUATRO-4', first)
@@ -99,10 +99,10 @@ test('varios prerrequisitos se nombran todos, y uno que no está en el mapa nunc
   const [a, b] = ids(raw, 2)
   raw.topics[3].artifacts.find(({ id }) => id === target.id)!.prerequisite_ids = [a, b, ids(raw, 0)[0]]
   assert.equal(artifactLock(withProgress(raw, done(b)), target.id),
-    'Antes completa el puesto 3-1 (Encuentra el bug: recorrer una lista) y el puesto 1-1 (¿Qué imprime?).')
+    'Antes completa el nivel 3-1 (Encuentra el bug: recorrer una lista) y el nivel 1-1 (¿Qué imprime?).')
   raw.topics[3].artifacts.find(({ id }) => id === target.id)!.prerequisite_ids = ['art_desaparecido']
-  assert.equal(artifactLock(withProgress(raw, []), target.id), 'Falta un puesto previo que no aparece en el mapa.')
-  assert.equal(artifactLock(raw, 'art_noexiste'), 'Ese puesto no aparece en el mapa.')
+  assert.equal(artifactLock(withProgress(raw, []), target.id), 'Falta un nivel previo que no aparece en el mapa.')
+  assert.equal(artifactLock(raw, 'art_noexiste'), 'Ese nivel no aparece en el mapa.')
 })
 
 test('manda el locked del back: el profe no tiene bloqueos aunque falten prerrequisitos', async () => {

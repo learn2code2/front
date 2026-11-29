@@ -23,9 +23,9 @@ DATABASE_URL=postgresql://postgres:postgres@localhost:5432/code2escape uv run uv
 API_PROXY=http://localhost:8002 npm run dev -- --port 5178 --strictPort
 ```
 
-Abre [localhost:5178](http://localhost:5178/). Sin sesión se ve el login: **Profe
-demo**, **Alumno demo 1/2** (usuarios del seed, `POST /auth/demo`) o Auth0 si el
-back lo tiene configurado. El seed trae «Programación 1» (`sub_demo`, código
+Abre [localhost:5178](http://localhost:5178/). Sin sesión se ve la pantalla de título: **Entrar con Auth0** si el
+back lo tiene configurado, o el acceso rápido demo: **Profe
+demo**, **Alumno demo 1/2** (usuarios del seed, `POST /auth/demo`). El seed trae «Programación 1» (`sub_demo`, código
 `PRG-4K7`): tres temas y nueve niveles con prerrequisitos.
 
 Sin back, `VITE_USE_MOCKS=true npm run dev` juega como un alumno anónimo con las
@@ -36,9 +36,9 @@ progreso en el navegador. El menú del profe y el editor necesitan el back.
 
 | Ruta | Qué hay |
 | --- | --- |
-| `/` | Según la sesión: login; el profe va a `/profe`; el alumno ve sus archipiélagos (`GET /subjects`) y puede unirse con un código. |
-| `/join`, `/join/:código` | Lo mismo que `/`, entrando directamente con el código. |
-| `/profe` | Menú del profe: sus asignaturas y crear una nueva. |
+| `/` | El único home, según la sesión: sin sesión, la pantalla de título a pantalla completa (el archipiélago de fondo, Auth0, login demo y «Tengo un código», que guarda el código en `/join/:código`); el profe va a `/profe`; el alumno, en el mismo marco y con su propia cabecera (Explorador y sonido, sin el menú del profe), ve sus archipiélagos (`GET /subjects`) y puede unirse con un código. |
+| `/join`, `/join/:código` | Compatibilidad con los enlaces ya repartidos: `/join` lleva a `/`; `/join/:código` es el home entrando directamente con ese código. |
+| `/profe` | Menú del profe, en el mismo marco que la portada (el archipiélago de fondo y la cabecera flotante): sus asignaturas (copiar el código, ver el mapa, abrirla) y crear una nueva. Sin sesión de profe (o al salir) se vuelve a la portada. |
 | `/profe/:subjectId` | Una asignatura: título, descripción, código de clase (copiar), borrar; sus temas (crear, renombrar, subir/bajar, borrar) y, en cada tema, sus niveles (crear vacío o desde una plantilla, renombrar, subir/bajar, mover a otro tema, prerrequisitos, **Editar contenido**, borrar). **Ver archipiélago** abre el mapa sin bloqueos. |
 | `/w/:subjectId` | El archipiélago (`GET /subjects/:id`): un tema = una isla, un artifact = un puesto. |
 | `/w/:subjectId/:artifactId` | La sala de un puesto: el document llega con `GET /artifacts/:id`. |

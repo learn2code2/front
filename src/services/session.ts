@@ -19,12 +19,27 @@ export async function me(): Promise<User | null> {
   }
 }
 
-export const demoLogin = (userId: string) => request<User>('/auth/demo', { method: 'POST', body: { user_id: userId } })
-export const chooseRole = (role: Role) => request<User>('/auth/role', { method: 'POST', body: { role } })
+// Aviso de que la sesión ha cambiado dentro de una pantalla (login demo, rol elegido, logout), para quien
+// la lea fuera de ella: la app oculta el Explorador al profe.
+const sessionEvent = 'code2escape:session'
+export function onSessionChange(listener: () => void) {
+  window.addEventListener(sessionEvent, listener)
+  return () => window.removeEventListener(sessionEvent, listener)
+}
+async function changing<T>(action: Promise<T>) {
+  try {
+    return await action
+  } finally {
+    window.dispatchEvent(new Event(sessionEvent))
+  }
+}
+
+export const demoLogin = (userId: string) => changing(request<User>('/auth/demo', { method: 'POST', body: { user_id: userId } }))
+export const chooseRole = (role: Role) => changing(request<User>('/auth/role', { method: 'POST', body: { role } }))
 
 /** Cierra la sesión sin seguir la redirección del back (a Auth0 o a la portada). */
 export async function logout() {
-  await fetch('/api/auth/logout', { credentials: 'same-origin', redirect: 'manual' })
+  await changing(fetch('/api/auth/logout', { credentials: 'same-origin', redirect: 'manual' }))
 }
 
 // Al volver de Auth0 el back lleva a /role o a /home: ahí se retoma la página desde la que se entró.

@@ -63,16 +63,16 @@ export function withProgress(tree: SubjectTree, progress: DbProgress[]): Subject
 export function artifactLock(tree: SubjectTree, artifactId: string) {
   const topics = sortedTopics(tree)
   const found = locate(topics, artifactId)
-  if (!found) return 'Ese puesto no aparece en el mapa.'
+  if (!found) return 'Ese nivel no aparece en el mapa.'
   const artifact = topics[found.topicIndex].artifacts[found.artifactIndex]
   if (!artifact.locked) return null
   const completed = completedIds(tree)
   const missing = artifact.prerequisite_ids.filter((id) => !completed.has(id))
   const places = missing.map((id) => locate(topics, id))
-  if (!missing.length || places.some((place) => !place)) return 'Falta un puesto previo que no aparece en el mapa.'
+  if (!missing.length || places.some((place) => !place)) return 'Falta un nivel previo que no aparece en el mapa.'
   const names = places.map((place) => {
     const { topicIndex, artifactIndex } = place!
-    return `el puesto ${stationLabel(topicIndex, artifactIndex)} (${topics[topicIndex].artifacts[artifactIndex].title})`
+    return `el nivel ${stationLabel(topicIndex, artifactIndex)} (${topics[topicIndex].artifacts[artifactIndex].title})`
   })
   return `Antes completa ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} y ${names.at(-1)}`}.`
 }

@@ -38,7 +38,7 @@ const MENSAJES = {
   not_a_member: 'Esta asignatura no es tuya.',
   prerequisite_not_found: 'Uno de los prerrequisitos ya no existe.',
   prerequisite_other_subject: 'Los prerrequisitos tienen que ser de la misma asignatura.',
-  prerequisite_cycle: 'Esos prerrequisitos harían un círculo: un artifact acabaría exigiéndose a sí mismo.',
+  prerequisite_cycle: 'Esos prerrequisitos harían un círculo: un nivel acabaría exigiéndose a sí mismo.',
   topic_other_subject: 'Solo se puede mover a un tema de la misma asignatura.',
   demo_login_disabled: 'El login demo está desactivado en este servidor.',
   role_already_set: 'Esta cuenta ya tiene un rol.',
@@ -71,24 +71,13 @@ export function mensajeError(status, codigo = '') {
 }
 
 // ---------- sesión ----------
-export const DEMO_PROFE = 'usr_demoteacher';
+// El login (demo, Auth0, elegir rol) está en la portada de la app; el editor solo mira la sesión y la cierra.
 /** El usuario de la sesión, o null si no hay. */
 export async function sesion() {
   try { return await api('/auth/me'); } catch (e) { if (e.status === 401) return null; throw e; }
 }
-export const loginDemo = (id) => api('/auth/demo', { metodo: 'POST', cuerpo: { user_id: id } });
-export const elegirRol = (rol) => api('/auth/role', { metodo: 'POST', cuerpo: { role: rol } });
 // Sin seguir la redirección del back (a Auth0 o a la portada): solo borra la cookie.
 export const salir = () => fetch('/api/auth/logout', { credentials: 'same-origin', redirect: 'manual' });
-/** Va al login de Auth0 si el back lo tiene configurado; si no, devuelve el motivo. */
-export async function loginAuth0() {
-  const r = await fetch('/api/auth/login', { credentials: 'same-origin', redirect: 'manual' }).catch(() => null);
-  if (!r) return MENSAJES.sin_conexion;
-  if (r.type !== 'opaqueredirect') return r.status === 503 ? 'El servidor todavía no tiene Auth0 configurado. Usa el login demo.' : `Auth0 no responde (${r.status}).`;
-  try { sessionStorage.setItem('code2escape:v1:after-login', top.location.pathname + top.location.search); } catch { /* al volver se va a la portada */ }
-  top.location.assign('/api/auth/login');
-  return null;
-}
 
 // ---------- la asignatura y sus niveles ----------
 const id = encodeURIComponent;

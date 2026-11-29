@@ -1,7 +1,7 @@
 import { StrictMode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowLeft, BookOpen, Home, Key } from 'pixelarticons/react'
+import { ArrowLeft, Key } from 'pixelarticons/react'
 import '@fontsource/silkscreen/latin-400.css'
 import '@fontsource/inter/latin-400.css'
 import '@fontsource/inter/latin-600.css'
@@ -9,19 +9,21 @@ import '@fontsource/inter/latin-700.css'
 import '@fontsource/jetbrains-mono/latin-400.css'
 import '@fontsource-variable/space-grotesk'
 import { AvatarEditor } from './components/AvatarEditor.tsx'
+import { TitleBackdrop } from './components/TitleBackdrop.tsx'
 import type { ScreenPoint } from './components/OverworldCanvas.tsx'
+import { defaultAvatar } from './game/avatar.ts'
 import type { Avatar } from './game/avatar.ts'
 import { artifactLock, worldStations } from './game/worldRules.ts'
-import type { ArtifactDetail, SubjectTree } from './types/db.ts'
+import type { ArtifactDetail, Role, SubjectTree } from './types/db.ts'
 import { ArtifactRoom } from './pages/ArtifactRoom.tsx'
 import { TeacherChat } from './components/TeacherChat.tsx'
 import type { RoomArtifact } from './pages/ArtifactRoom.tsx'
 import { EditorPage } from './pages/EditorPage.tsx'
-import { JoinPage } from './pages/JoinPage.tsx'
+import { HomePage } from './pages/HomePage.tsx'
 import { DynamicMap } from './pages/DynamicMap.tsx'
 import { TeacherHome, TeacherSubject } from './pages/TeacherPage.tsx'
 import { storeAvatar, storedAvatar } from './services/avatarStore.ts'
-import { afterLogin } from './services/session.ts'
+import { afterLogin, me, onSessionChange } from './services/session.ts'
 import { ApiError, completeArtifact, getArtifact, getSubjectById, playErrorMessage, saveProgress, sendEvents, USE_MOCKS } from './services/worldApi.ts'
 import type { PlayerEvent } from './services/worldApi.ts'
 import './style.css'
@@ -29,8 +31,24 @@ import './style.css'
 type Enter = (href: string, point: ScreenPoint | null) => void
 type Iris = { href: string; point: ScreenPoint; opening: boolean }
 
+// Avisos (página no encontrada, nivel bloqueado, sin conexión…) en el marco de la portada: el archipiélago de fondo y
+// una tarjeta de cartucho con la salida.
 function Message({ title, text, href = '/', action = 'Volver al mapa' }: { title: string; text: string; href?: string; action?: string }) {
-  return <main className="page empty-page"><h1>{title}</h1><p>{text}</p><a className="button primary" href={href}><ArrowLeft aria-hidden="true" /> {action}</a></main>
+  return <main className="title-screen">
+    <TitleBackdrop />
+    <header className="title-top">
+      <a className="brand title-pill" href="/" aria-label="Learn2Code, inicio">
+        <span className="brand-icon" aria-hidden="true">[2]</span><strong>Learn<span>2</span>Code</strong></a>
+    </header>
+    <section className="join-cartridge title-card" aria-labelledby="message-title">
+      <div className="join-label">
+        <span className="join-eyebrow"><Key aria-hidden="true" /> LEARN2CODE</span>
+        <h1 id="message-title" tabIndex={-1}>{title}</h1>
+        <p>{text}</p>
+      </div>
+      <div className="title-access"><a className="join-submit" href={href}><ArrowLeft aria-hidden="true" /> {action}</a></div>
+    </section>
+  </main>
 }
 
 // Sala de un puesto: pide el document (GET /artifacts/{id}; si al alumno le falta un prerrequisito, 403
@@ -74,8 +92,8 @@ function SubjectRoom({ subjectId, artifactId, topicTitle, label, avatarControl, 
   if (!loaded) return <main className="room-console" aria-busy="true" />
   if ('error' in loaded) {
     const { error } = loaded
-    if (error instanceof ApiError && error.code === 'artifact_locked') return <Message title="Puesto bloqueado" text={playErrorMessage(error)} href={mapLink} />
-    return <Message title="No se ha podido abrir el puesto" text={playErrorMessage(error)} href={mapLink} />
+    if (error instanceof ApiError && error.code === 'artifact_locked') return <Message title="Nivel bloqueado" text={playErrorMessage(error)} href={mapLink} />
+    return <Message title="No se ha podido abrir el nivel" text={playErrorMessage(error)} href={mapLink} />
   }
   // Los eventos del player se juntan y se envían cada poco (y al salir de la sala).
   function event(playerEvent: PlayerEvent) {
@@ -118,21 +136,21 @@ function SubjectWorld({ subjectId, artifactId, avatar, avatarControl, enter, bus
   if (!loaded) return <main className="room-console" aria-busy="true" />
   if ('error' in loaded) {
     const { error } = loaded
-    if (error instanceof ApiError && error.status === 401) return <Message title="Inicia sesión" text="Entra con tu cuenta para abrir este archipiélago." action="Ir a la portada" />
+    if (error instanceof ApiError && error.status === 401) return <Message title="Inicia sesión" text="Entra con tu cuenta para ver esta asignatura." action="Ir a la portada" />
     if (error instanceof ApiError && error.status === 403) return <Message title="No estás en esta asignatura" text="Entra con el código que te ha dado tu profe." action="Ir a la portada" />
-    return <Message title="Sin conexión" text="No se ha podido cargar el archipiélago. Inténtalo de nuevo en un momento." href={mapLink} />
+    return <Message title="Sin conexión" text="No se ha podido cargar la asignatura. Inténtalo de nuevo en un momento." href={mapLink} />
   }
   const { tree } = loaded
-  if (!tree) return <Message title="Archipiélago no encontrado" text="Vuelve a escribir el código que te ha dado tu profe." action="Ir a la portada" />
+  if (!tree) return <Message title="No encontramos esa asignatura" text="Revisa el código de clase que te ha dado tu profe." action="Ir a la portada" />
   const preview = !USE_MOCKS && tree.join_code !== null
   if (!artifactId) return <DynamicMap tree={tree} avatar={avatar} avatarControl={avatarControl} onEnter={enter} busy={busy}
     preview={preview} backLink={preview ? <a className="cartridge-back" href={`/profe/${tree.id}`}>← Menú del profe</a>
-      : <a className="cartridge-back" href="/">← Mis archipiélagos</a>} />
+      : <a className="cartridge-back" href="/">← Mis asignaturas</a>} />
   const station = worldStations(tree).find(({ artifact }) => artifact.id === artifactId)
   const back = `${mapLink}?puesto=${encodeURIComponent(artifactId)}`
-  if (!station) return <Message title="Puesto no encontrado" text="Elige un puesto que aparezca en el mapa." href={mapLink} />
+  if (!station) return <Message title="Nivel no encontrado" text="Elige un nivel del mapa de la asignatura." href={mapLink} />
   const lock = preview ? null : artifactLock(tree, artifactId)
-  if (lock) return <Message title="Puesto bloqueado" text={lock} href={back} />
+  if (lock) return <Message title="Nivel bloqueado" text={lock} href={back} />
   return <SubjectRoom key={artifactId} subjectId={subjectId} artifactId={artifactId} topicTitle={station.topic.title} label={station.label}
     avatarControl={avatarControl} mapLink={back} />
 }
@@ -147,12 +165,22 @@ function App() {
   const pathname = route.split('?')[0]
   const home = pathname === '/'
   const editing = /^\/editor\/?$/.test(pathname)
+  // /join y /join/:código se quedan por los enlaces que ya ha repartido el profe: /join es la portada y
+  // /join/:código es la portada entrando con ese código.
   const joining = /^\/join(?:\/([^/?#]{1,64}))?\/?$/.exec(pathname)
+  const joinAlias = Boolean(joining && !joining[1])
   const teaching = /^\/profe(?:\/(sub_[a-z0-9_]{1,64}))?\/?$/.exec(pathname)
   const subject = /^\/w\/(sub_[a-z0-9_]{1,64})(?:\/(art_[a-z0-9_]{1,64}))?\/?$/.exec(pathname)
   // Al volver de Auth0 el back lleva a /role (usuario nuevo) o a /home: se sigue donde se pidió el login.
   const returning = /^\/(?:role|home)\/?$/.test(pathname)
-  const avatarControl = <AvatarEditor avatar={avatar} onChange={(value) => { storeAvatar(value); setAvatar(value) }} />
+  // El Explorador (el control del personaje) es solo del alumno: al profe no se le enseña nunca y en el mapa
+  // se mueve con el personaje por defecto. Mientras no se sabe el rol (undefined) tampoco se pinta.
+  const [role, setRole] = useState<Role | null | undefined>(USE_MOCKS ? null : undefined)
+  const teacher = role === 'teacher'
+  const avatarControl = role === undefined || teacher ? null
+    : <AvatarEditor avatar={avatar} onChange={(value) => { storeAvatar(value); setAvatar(value) }} />
+  const shownAvatar = teacher ? defaultAvatar : avatar
+  // Cada pantalla lleva su propia cabecera (la flotante sobre el archipiélago, o la barra del editor): no hay barra del sitio.
   function navigate(href: string, replace = false) {
     if (replace) history.replaceState(null, '', href)
     else history.pushState(null, '', href)
@@ -174,6 +202,22 @@ function App() {
   useEffect(() => {
     if (returning) navigate(afterLogin(), true)
   }, [returning])
+
+  useEffect(() => {
+    if (USE_MOCKS) return
+    let alive = true
+    const load = () => void me().then((user) => { if (alive) setRole(user?.role ?? null) }, () => { if (alive) setRole(null) })
+    load()
+    const stop = onSessionChange(load)
+    return () => {
+      alive = false
+      stop()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (joinAlias) navigate('/', true)
+  }, [joinAlias])
 
   useEffect(() => {
     function onHistory() {
@@ -229,32 +273,18 @@ function App() {
   } catch {
     // Un % suelto en la URL: se deja tal cual y saldrá como código inválido.
   }
-  const page = home || joining
+  const page = home || joinCode
     // Desde /join/:joinCode se reemplaza la entrada: volver atrás no debe intentar entrar otra vez.
-    ? <JoinPage key={route} initialCode={joinCode} onJoined={(subjectId) => navigate(`/w/${subjectId}`, Boolean(joinCode))}
-      onTeacher={() => navigate('/profe', true)} />
+    ? <HomePage key={route} initialCode={joinCode} avatar={shownAvatar} avatarControl={avatarControl} onJoined={(subjectId) => navigate(`/w/${subjectId}`, Boolean(joinCode))}
+      onTeacher={() => navigate('/profe', true)} onCode={(code) => navigate(`/join/${encodeURIComponent(code)}`, true)} />
     : teaching ? teaching[1] ? <TeacherSubject key={route} subjectId={teaching[1]} navigate={navigate} /> : <TeacherHome key={route} navigate={navigate} />
     : editing ? <EditorPage search={route.slice(pathname.length)} />
-    : returning ? <main className="page" aria-busy="true" />
-    : <Message title="Página no encontrada" text="Aquí no hay ningún archipiélago. Vuelve a la portada para entrar en el tuyo." action="Ir a la portada" />
+    : returning || joinAlias ? <main className="title-screen" aria-busy="true" />
+    : <Message title="Página no encontrada" text="Esta página no existe. Vuelve a la portada para seguir aprendiendo." action="Ir a la portada" />
   return <div className="game-shell" data-iris={iris ? iris.opening ? 'opening' : 'closing' : undefined}>
     <div className="game-frame" ref={frame} inert={Boolean(iris)}>
-    {subject ? <SubjectWorld key={route} subjectId={subject[1]} artifactId={subject[2]} avatar={avatar}
-      avatarControl={avatarControl} enter={enter} busy={Boolean(iris)} /> : <>
-    <header className="site-header">
-      <div className="header-inner">
-        <a className="brand" href="/" aria-label="Learn2Code, inicio">
-          <span className="brand-icon" aria-hidden="true">[2]</span><strong>Learn<span>2</span>Code</strong></a>
-        <nav aria-label="Navegación principal">
-          <a href="/" aria-current={home ? 'page' : undefined}><Home aria-hidden="true" /> Inicio</a>
-          <a href="/join" aria-current={joining ? 'page' : undefined}><Key aria-hidden="true" /> Unirse</a>
-          <a href="/profe" aria-current={teaching || editing ? 'page' : undefined}><BookOpen aria-hidden="true" /> Profe</a>
-        </nav>
-        {avatarControl}
-      </div>
-    </header>
-      {page}
-    </>}
+    {subject ? <SubjectWorld key={route} subjectId={subject[1]} artifactId={subject[2]} avatar={shownAvatar}
+      avatarControl={avatarControl} enter={enter} busy={Boolean(iris)} /> : page}
     </div>
     {subject && !iris && <TeacherChat key={subject[1]} subjectId={subject[1]} artifactId={subject[2]} />}
   </div>

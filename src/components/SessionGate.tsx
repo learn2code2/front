@@ -1,12 +1,11 @@
 import { useState } from 'react'
-import { Login, User as UserIcon } from 'pixelarticons/react'
+import { Login } from 'pixelarticons/react'
 import { ApiError } from '../services/worldApi.ts'
 import { auth0Login, chooseRole, DEMO_STUDENTS, DEMO_TEACHER, demoLogin } from '../services/session.ts'
 import type { Role, User } from '../types/db.ts'
-import '../pages/joinPage.css'
 
-// Sin sesión: login demo (el profe y los alumnos del seed) o con Auth0. Sin rol: se elige una vez.
-// Lo usan la portada y el menú del profe; quien lo monta decide adónde ir según el rol.
+// Sin sesión: con Auth0 o con el login demo (el profe y los alumnos del seed). Sin rol: se elige una vez.
+// Lo monta la portada, que decide adónde ir según el rol.
 export function SessionGate({ user, onUser }: { user: User | null; onUser: (user: User | null) => void }) {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -38,19 +37,19 @@ export function SessionGate({ user, onUser }: { user: User | null; onUser: (user
   return <div className="join-form join-session" aria-busy={loading}>
     {user ? <>
       <p className="join-session-text">Hola, <strong>{user.name}</strong>. ¿Cómo vas a usar Learn2Code?</p>
-      <button type="button" className="join-submit" disabled={loading} onClick={() => choose('student')}>Soy alumno: quiero jugar</button>
-      <button type="button" className="join-chip join-wide" disabled={loading} onClick={() => choose('teacher')}>Soy profe: quiero crear islas</button>
+      <button type="button" className="join-submit" disabled={loading} onClick={() => choose('student')}>Soy alumno: quiero aprender</button>
+      <button type="button" className="join-chip join-wide" disabled={loading} onClick={() => choose('teacher')}>Soy profe: quiero crear asignaturas</button>
     </> : <>
-      <span className="join-form-title">Inicia sesión</span>
-      <div className="join-codes">
-        <button type="button" className="join-chip join-login" disabled={loading}
-          onClick={() => void run(() => demoLogin(DEMO_TEACHER.id))}><UserIcon aria-hidden="true" /> {DEMO_TEACHER.label}</button>
-        {DEMO_STUDENTS.map(({ id, label }) => <button key={id} type="button" className="join-chip join-login"
-          disabled={loading} onClick={() => void run(() => demoLogin(id))}><UserIcon aria-hidden="true" /> {label}</button>)}
-      </div>
       <button type="button" className="join-submit" disabled={loading} onClick={() => void auth0()}>
         <Login aria-hidden="true" /> Entrar con Auth0
       </button>
+      <span className="join-divider" id="join-demo-title">ACCESO RÁPIDO DEMO</span>
+      <div className="join-demos" role="group" aria-labelledby="join-demo-title">
+        <button type="button" className="join-chip join-login" disabled={loading}
+          onClick={() => void run(() => demoLogin(DEMO_TEACHER.id))}>{DEMO_TEACHER.label}</button>
+        {DEMO_STUDENTS.map(({ id, label }) => <button key={id} type="button" className="join-chip join-login"
+          disabled={loading} onClick={() => void run(() => demoLogin(id))}>{label}</button>)}
+      </div>
     </>}
     <p className="join-error" role="alert">{error}</p>
   </div>

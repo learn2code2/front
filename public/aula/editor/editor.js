@@ -14,6 +14,9 @@ import { campoEspecial, AVANZADAS } from './campos.js';
 import { ejecutarPython, entradasDe, soloEntradas, pasosDesdeTraza } from '../player/runner.js';
 import { fragmentosDe, generarVarios, firmaVoz, tieneAudio, reproducir, parar as pararVoz, leerConfigVoz, guardarConfigVoz } from '../player/voz.js';
 
+// Abierto fuera de la app (sin iframe) no hay archipiélago detrás: se pinta el mar.
+if (top === self) document.documentElement.classList.add('suelto');
+
 const $ = (s) => document.querySelector(s);
 export function h(tag, attrs = {}, ...hijos) {
   const el = document.createElement(tag);
@@ -34,37 +37,20 @@ export const ICONOS = {
 };
 const uid = (p) => `${p}_${Math.random().toString(36).slice(2, 8)}`;
 // ---------- acceso ----------
-// El editor guarda en el back: hace falta una sesión de profe. Sin ella se tapa todo con el login.
+// El editor guarda en el back: hace falta una sesión de profe. Sin ella (o con una cuenta de alumno o sin rol) se vuelve
+// a la portada, que tiene el login y el home del alumno, igual que el menú del profe. Sin conexión se avisa y se reintenta.
 async function acceso() {
-  const inicial = await back.sesion().catch(() => undefined);
-  if (inicial?.role === 'teacher') return inicial;
+  const portada = () => { top.location.assign('/'); return new Promise(() => {}); };
+  const intentar = () => back.sesion().then((u) => (u?.role === 'teacher' ? u : portada()), () => undefined);
+  const inicial = await intentar();
+  if (inicial) return inicial;
   return new Promise((resolver) => {
-    const caja = h('section', { class: 'acceso', 'aria-labelledby': 'acceso-titulo' });
+    const caja = h('section', { class: 'acceso', 'aria-labelledby': 'acceso-titulo' }, h('div', { class: 'acceso-caja' },
+      h('strong', { class: 'acceso-marca' }, 'Editor de contenidos'),
+      h('h1', { id: 'acceso-titulo' }, 'Sin conexión'),
+      h('p', { class: 'aviso-acceso' }, 'No hay conexión con el servidor.'),
+      h('button', { class: 'primario', onclick: async () => { const u = await intentar(); if (u) { caja.remove(); resolver(u); } } }, 'Reintentar')));
     document.body.append(caja);
-    const intentar = async (fn) => {
-      try { const u = await fn(); if (u?.role === 'teacher') { caja.remove(); resolver(u); } else pintar(u); }
-      catch (e) { pintar(null, e.message); }
-    };
-    const pintar = (u, error = '') => {
-      let partes;
-      if (u === undefined) partes = [h('p', { class: 'aviso-acceso' }, 'No hay conexión con el servidor.'), h('button', { class: 'primario', onclick: () => intentar(back.sesion) }, 'Reintentar')];
-      else if (!u) partes = [
-        h('button', { class: 'primario', onclick: () => intentar(() => back.loginDemo(back.DEMO_PROFE)) }, 'Entrar como profe demo'),
-        h('button', { onclick: async () => { const motivo = await back.loginAuth0(); if (motivo) pintar(u, motivo); } }, 'Entrar con Auth0')];
-      else if (!u.role) partes = [h('p', {}, `Hola, ${u.name}. Esta cuenta todavía no tiene rol.`),
-        h('button', { class: 'primario', onclick: () => intentar(() => back.elegirRol('teacher')) }, 'Soy profe'),
-        h('a', { href: '/', target: '_top' }, 'Soy alumno: ir a jugar')];
-      else partes = [h('p', { class: 'aviso-acceso' }, `Has entrado como alumno (${u.name}). El editor es solo para profes: entra con una cuenta de profe.`),
-        h('button', { class: 'primario', onclick: async () => { await back.salir(); pintar(null); } }, 'Cambiar de cuenta'),
-        h('a', { href: '/', target: '_top' }, 'Ir a jugar')];
-      caja.replaceChildren(h('div', { class: 'acceso-caja' },
-        h('strong', { class: 'acceso-marca' }, 'Editor de contenidos'),
-        h('h1', { id: 'acceso-titulo' }, 'Entra como profe'),
-        h('p', { class: 'ayuda' }, 'El contenido de cada nivel se guarda en el servidor. Cada tema es una isla del archipiélago de tus alumnos y cada nivel, un puesto.'),
-        h('div', { class: 'acceso-botones' }, partes),
-        error && h('p', { class: 'error-api', role: 'alert' }, error)));
-    };
-    pintar(inicial);
   });
 }
 const usuario = await acceso();
@@ -285,18 +271,18 @@ function refrescar({ inspector = true } = {}) {
 function pintarArbol() {
   const raiz = $('#arbol');
   const s = asig;
-  const menu = s ? `/profe/${encodeURIComponent(s.id)}` : '/profe';
+  // «← Menú del profe» (en la barra de arriba) vuelve a esta asignatura en el menú, guardando antes lo pendiente.
+  $('#volver').href = s ? `/profe/${encodeURIComponent(s.id)}` : '/profe';
   raiz.replaceChildren(
-    h('a', { class: 'volver-menu', href: menu, target: '_top', onclick: () => volcar() }, '← Menú del profe'),
     ...(errorCarga ? [h('p', { class: 'error-carga', role: 'alert' }, errorCarga)] : []),
     ...(s ? [h('div', { class: 'asig' },
       h('div', { class: 'asig-cab' }, h('span', {}, '📚'), h('span', { class: 'nombre' }, s.title)),
       h('div', { class: 'codigo-union', title: 'Los alumnos entran en la portada con este código' }, 'Código de clase: ', h('b', {}, s.join_code)),
       h('a', { class: 'btn-mapa', href: `/w/${s.id}`, target: '_blank', rel: 'noopener', title: 'Abre el mapa de los alumnos (tú no tienes bloqueos)' },
-        '🏝 Ver archipiélago', h('small', {}, `${s.topics.length} ${s.topics.length === 1 ? 'isla' : 'islas'} · ${s.topics.reduce((n, t) => n + t.artifacts.length, 0)} niveles`)),
+        '🗺 Ver el mapa de la asignatura', h('small', {}, `${s.topics.length} ${s.topics.length === 1 ? 'tema' : 'temas'} · ${s.topics.reduce((n, t) => n + t.artifacts.length, 0)} niveles`)),
       h('button', { class: 'btn-mapa', onclick: () => panelAudioCurso() }, '🎙 Audio de toda la asignatura', h('small', {}, 'Narración con ElevenLabs')),
       s.topics.map((t, ti) => h('div', { class: 'tema' },
-        h('div', { class: 'fila fila-tema', title: `Isla ${ti + 1} del mapa` }, h('span', { class: 'nombre' }, `${ti + 1}. ${t.title}`)),
+        h('div', { class: 'fila fila-tema', title: `Tema ${ti + 1}: es la isla ${ti + 1} del mapa` }, h('span', { class: 'nombre' }, `${ti + 1}. ${t.title}`)),
         t.artifacts.map((a, ai) => h('div', { class: `fila fila-art ${a.id === artId ? 'sel' : ''}`, onclick: () => seleccionarArt(a.id) },
           h('span', { class: 'nombre', title: a.title }, `${ti + 1}-${ai + 1} ${a.title}`),
           a.prerequisite_ids.length ? h('span', { class: 'chip prerreq', title: `Exige ${a.prerequisite_ids.length} nivel(es) antes; se cambia en el menú del profe` }, `🔗${a.prerequisite_ids.length}`) : null,
@@ -358,7 +344,7 @@ function pintarPantallas() {
     h('button', { class: 'mini', title: 'Añadir pantalla', onclick: () => ejecutar('add_screen', (d) => { d.screens.splice(pi + 1, 0, { id: idLibre(d, 's'), layout: 'simple', objects: [], steps: [], rules: [] }); pi++; paso = 0; }) }, '+ Pantalla'),
     modoLienzo === 'editor'
       ? h('span', { class: 'acciones-lienzo' },
-        h('button', { class: `mini btn-props ${verPropiedades ? 'activa' : ''}`, title: 'Ajustes del artifact, de la pantalla y del objeto seleccionado', onclick: alternarPropiedades }, '⚙ Ajustes'),
+        h('button', { class: `mini btn-props ${verPropiedades ? 'activa' : ''}`, title: 'Ajustes del nivel, de la pantalla y del objeto seleccionado', onclick: alternarPropiedades }, '⚙ Ajustes'),
         h('button', { class: 'btn-anadir', onclick: (e) => menuAnadir(e.currentTarget) }, '+ Añadir'))
       : h('span', { class: 'aviso-prueba' }, 'Vista de alumno · abajo ves los eventos que recibe la plataforma'));
 }
@@ -533,7 +519,7 @@ function pintarTira() {
   if (!doc()) return c.replaceChildren();
   const s = pantalla();
   const pasos = s.steps ?? [];
-  const pasoBtn = (k, texto, extra = '') => h('button', { class: `paso mini ${paso === k ? 'activo' : ''} ${extra}`, onclick: () => { paso = k; refrescar(); } }, texto);
+  const pasoBtn = (k, texto, extra = '') => h('button', { class: `paso mini ${paso === k ? 'activo' : ''} ${extra}`, title: texto, onclick: () => { paso = k; refrescar(); } }, texto);
   c.replaceChildren(
     pasoBtn(0, 'Estado inicial'),
     ...pasos.map((p, i) => pasoBtn(i + 1, `${i + 1}${p.narration ? ` · ${p.narration}` : ''}`, p.waitFor ? 'pregunta' : '')),
@@ -627,7 +613,7 @@ function pintarInspector() {
   c.hidden = !verPropiedades || modoLienzo !== 'editor';
   if (c.hidden) return;
   if (!doc()) return c.replaceChildren(h('p', { class: 'vacio' }, 'Nada seleccionado.'));
-  if (modoLienzo !== 'editor') return c.replaceChildren(h('p', { class: 'vacio' }, 'Estás probando el artifact como alumno. Pulsa «◼ Volver al editor» para seguir editando.'));
+  if (modoLienzo !== 'editor') return c.replaceChildren(h('p', { class: 'vacio' }, 'Estás probando el nivel como alumno. Pulsa «◼ Volver al editor» para seguir editando.'));
   if (propuesta) return c.replaceChildren(h('p', { class: 'vacio' }, '✦ Estás viendo la propuesta de la IA en el lienzo. Puedes moverte por sus pasos; acéptala o descártala para seguir editando.'));
   const s = pantalla();
   const estado = estadoPantalla(s, paso);
@@ -775,7 +761,7 @@ const HAZ = [
   { v: 'show', t: 'mostrar', destino: 'objeto' }, { v: 'hide', t: 'ocultar', destino: 'objeto' }, { v: 'highlight', t: 'resaltar', destino: 'objeto' },
   { v: 'go_to_step', t: 'ir al paso', destino: 'paso' }, { v: 'go_to_screen', t: 'ir a la pantalla', destino: 'pantalla' },
   { v: 'next', t: 'pasar al siguiente paso' }, { v: 'give_hint', t: 'dar una pista' }, { v: 'run', t: 'ejecutar el código', destino: 'codigo' },
-  { v: 'complete', t: 'dar el artifact por completado' },
+  { v: 'complete', t: 'dar el nivel por completado' },
 ];
 const nombrePaso = (s, id) => { const k = (s.steps ?? []).findIndex((p) => p.id === id); return k < 0 ? id : `paso ${k + 1}${s.steps[k].narration ? ` («${s.steps[k].narration.slice(0, 24)}…»)` : ''}`; };
 const nombrePantalla = (id) => { const k = doc().screens.findIndex((x) => x.id === id); return k < 0 ? id : `pantalla ${k + 1}`; };
@@ -860,7 +846,7 @@ function inspectorArtifact() {
     class: `seg ${valor === v ? 'activo' : ''}`, role: 'radio', 'aria-checked': valor === v, onclick: () => valor !== v && al(v),
   }, t)));
   return [
-    h('h3', { class: 'seccion-titulo', title: `id: ${d.id}` }, '📄 Este artifact'),
+    h('h3', { class: 'seccion-titulo', title: `id: ${d.id}` }, '📄 Este nivel'),
     campo({ name: 'title', kind: 'texto', label: 'Título' }, d.title, (v) => upd((x) => { x.title = v; }, 'title')),
     h('div', { class: 'campo' }, h('span', { class: 'ayuda' }, 'Tipo'),
       segmento(d.kind, [['theory', '📖 Teoría'], ['practice', '🛠 Práctica']], (v) => upd((x) => { x.kind = v; }))),
@@ -916,7 +902,7 @@ async function generarConProgreso(fragmentos, { boton, progreso, barra }) {
 function panelNarracion(d) {
   const fragmentos = fragmentosDe(d);
   const caracteres = fragmentos.reduce((n, f) => n + f.texto.length, 0);
-  const resumen = h('div', { class: 'ayuda' }, fragmentos.length ? `${fragmentos.length} fragmentos · ${caracteres} caracteres` : 'Este artifact aún no tiene texto que leer: añade una narración a los pasos o textos a las pantallas.');
+  const resumen = h('div', { class: 'ayuda' }, fragmentos.length ? `${fragmentos.length} fragmentos · ${caracteres} caracteres` : 'Este nivel aún no tiene texto que leer: añade una narración a los pasos o textos a las pantallas.');
   const progreso = h('div', { class: 'ayuda progreso-audio' });
   const contar = async () => {
     const firma = await firmaActual();
@@ -1017,9 +1003,16 @@ export function cerrarModal() { $('#modal').close(); }
 $('#deshacer').onclick = deshacer;
 $('#rehacer').onclick = rehacer;
 $('#probar').onclick = alternarPrueba;
-$('#ver-json').onclick = () => doc() && abrirModal('JSON del artifact (solo para depurar)', h('pre', {}, JSON.stringify(doc(), null, 2)));
+$('#ver-json').onclick = () => doc() && abrirModal('JSON del nivel (solo para depurar)', h('pre', {}, JSON.stringify(doc(), null, 2)));
 $('#usuario').textContent = usuario.name;
-$('#salir').onclick = async () => { await volcar(); await back.salir(); location.reload(); };
+$('#salir').onclick = async () => { await volcar(); await back.salir(); top.location.assign('/'); };
+$('#volver').onclick = async (evento) => {
+  if (evento.metaKey || evento.ctrlKey || evento.shiftKey || evento.button) return;
+  evento.preventDefault();
+  const destino = evento.currentTarget.href;
+  await volcar();
+  top.location.assign(destino);
+};
 $('#guardado').onclick = () => { if (errorGuardado) volcar(); };
 // Atajos: también llegan desde el lienzo (el player reenvía las teclas en modo editor).
 function atajo({ key, ctrl, shift }) {
