@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Close, Mail } from 'pixelarticons/react'
-import { demoStudents, loadChat } from '../services/chat.ts'
-import type { ChatMessage, DemoStudent } from '../services/chat.ts'
+import { getThread, markRead, sendMessage } from '../services/chat.ts'
+import type { ChatMessage } from '../services/chat.ts'
+import { me } from '../services/session.ts'
 import './teacherChat.css'
 
-type Chat = Awaited<ReturnType<typeof loadChat>>
 
 // Markdown mínimo de los mensajes: `código` y **negrita** (el resto, texto tal cual).
 function Inline({ text }: { text: string }) {
@@ -23,86 +23,87 @@ function ago(date: string) {
 }
 
 // 📬 Chat del alumno con su profe: mensajes del profe (feedback) y preguntas del alumno.
-// Dentro de una sala, la pregunta lleva su contexto («Sobre la sala 1-2»).
-export function TeacherChat({ artifactId, levelTitle }: { artifactId?: string; levelTitle?: string }) {
-  const [chat, setChat] = useState<Chat | null>(null)
-  const [me, setMe] = useState<DemoStudent | null>(null)
-  const [students, setStudents] = useState<DemoStudent[]>([])
+// Solo para alumnos (el profe contesta desde «Mi clase» en el editor). Consulta el back cada 5 s.
+// Dentro de un nivel, la pregunta lleva su contexto («Sobre este nivel»).
+const POLL_MS = 5000
+
+export function TeacherChat({ subjectId, artifactId, levelTitle }: { subjectId: string; artifactId?: string; levelTitle?: string }) {
+  const [studentId, setStudentId] = useState<string | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [unread, setUnread] = useState(0)
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState('')
   const [aboutRoom, setAboutRoom] = useState(true)
   const thread = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     let alive = true
-    void loadChat().then(async (module) => {
-      if (!alive) return
-      setChat(module)
-      setMe(module.alumnoDemo())
-      setStudents(await demoStudents(module))
-    })
+    me().then((user) => { if (alive && user?.role === 'student') setStudentId(user.id) }).catch(() => undefined)
     return () => { alive = false }
   }, [])
 
-  useEffect(() => {
-    if (!chat) return
-    const refresh = () => {
-      const current = chat.alumnoDemo()
-      setMe(current)
-      if (!current) return
-      if (open) chat.marcarLeidos(current.id, 'alumno')
-      setMessages(chat.mensajes(current.id))
-      setUnread(chat.noLeidos(current.id, 'alumno'))
+  const refresh = useCallback(async () => {
+    if (!studentId) return
+    try {
+      const data = await getThread(subjectId, studentId)
+      setMessages(data.messages)
+      if (open && data.unread_by_student) {
+        await markRead(subjectId, studentId)
+        setUnread(0)
+      } else setUnread(data.unread_by_student)
+      setError('')
+    } catch {
+      setError('No se pueden cargar los mensajes ahora mismo.')
     }
-    refresh()
-    const stop = chat.alCambiar(refresh)
-    return () => { stop() }
-  }, [chat, open])
+  }, [subjectId, studentId, open])
+
+  useEffect(() => {
+    if (!studentId) return
+    void refresh()
+    const timer = window.setInterval(() => void refresh(), POLL_MS)
+    return () => window.clearInterval(timer)
+  }, [studentId, refresh])
 
   useEffect(() => {
     if (open && thread.current) thread.current.scrollTop = thread.current.scrollHeight
   }, [open, messages.length])
 
-  function send() {
-    if (!chat || !me || !text.trim()) return
-    chat.enviar(me.id, { autor: 'alumno', texto: text, nombre: me.name, contexto: artifactId && aboutRoom ? { artifact_id: artifactId, titulo: levelTitle } : null })
-    setText('')
+  async function send() {
+    if (!studentId || !text.trim() || sending) return
+    setSending(true)
+    try {
+      await sendMessage(subjectId, studentId, text.trim(), artifactId && aboutRoom ? { artifact_id: artifactId, ...(levelTitle ? { title: levelTitle } : {}) } : null)
+      setText('')
+      await refresh()
+    } catch {
+      setError('No se ha podido enviar. Inténtalo otra vez.')
+    }
+    setSending(false)
   }
 
-  if (!chat) return null
+  if (!studentId) return null
   return <div className={`teacher-chat ${artifactId ? 'in-room' : 'on-map'}${open ? ' open' : ''}`}>
     {open && <section className="tc-panel" aria-label="Chat con tu profe">
       <header>
         <strong>Chat con tu profe</strong>
         <button type="button" className="tc-close" aria-label="Cerrar" onClick={() => setOpen(false)}><Close aria-hidden="true" /></button>
       </header>
-      <label className="tc-demo">
-        <span>Demo · eres</span>
-        <select value={me?.id ?? ''} onChange={(event) => {
-          const student = students.find(({ id }) => id === event.target.value)
-          if (student) chat.elegirAlumnoDemo(student)
-        }}>
-          <option value="" disabled>Elige un alumno…</option>
-          {students.map((student) => <option key={student.id} value={student.id}>{student.name}</option>)}
-        </select>
-      </label>
-      {me ? <>
-        <div className="tc-thread" ref={thread}>
-          {messages.length ? messages.map((message) => <div key={message.id} className={`tc-msg ${message.autor}`}>
-            {message.contexto && <small className="tc-context">📍 {message.contexto.room_id ? `Sala ${message.contexto.room_id}` : message.contexto.titulo ?? 'Sobre un nivel'}</small>}
-            <p><Inline text={message.texto} /></p>
-            <small className="tc-meta">{message.autor === 'profe' ? 'Tu profe' : 'Tú'} · {ago(message.fecha)}</small>
-          </div>) : <p className="tc-empty">Aún no hay mensajes. Si te atascas, pregunta aquí: tu profe te contestará.</p>}
-        </div>
-        <form className="tc-form" onSubmit={(event) => { event.preventDefault(); send() }}>
-          {artifactId && <label className="tc-about"><input type="checkbox" checked={aboutRoom} onChange={(event) => setAboutRoom(event.target.checked)} /> Sobre este nivel{levelTitle ? `: ${levelTitle}` : ''}</label>}
-          <textarea rows={2} value={text} placeholder="Pregunta a tu profe…" onChange={(event) => setText(event.target.value)}
-            onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); send() } }} />
-          <button type="submit" className="tc-send" disabled={!text.trim()}>Enviar</button>
-        </form>
-      </> : <p className="tc-empty">Elige qué alumno eres para ver tus mensajes (solo en la demo, hasta que haya login).</p>}
+      <div className="tc-thread" ref={thread}>
+        {messages.length ? messages.map((message) => <div key={message.id} className={`tc-msg ${message.author === 'teacher' ? 'profe' : 'alumno'}`}>
+          {message.context && <small className="tc-context">📍 {message.context.title ?? 'Sobre un nivel'}</small>}
+          <p><Inline text={message.body} /></p>
+          <small className="tc-meta">{message.author === 'teacher' ? 'Tu profe' : 'Tú'} · {ago(message.created_at)}</small>
+        </div>) : <p className="tc-empty">Aún no hay mensajes. Si te atascas, pregunta aquí: tu profe te contestará.</p>}
+      </div>
+      {error && <p className="tc-empty" role="alert">{error}</p>}
+      <form className="tc-form" onSubmit={(event) => { event.preventDefault(); void send() }}>
+        {artifactId && <label className="tc-about"><input type="checkbox" checked={aboutRoom} onChange={(event) => setAboutRoom(event.target.checked)} /> Sobre este nivel{levelTitle ? `: ${levelTitle}` : ''}</label>}
+        <textarea rows={2} value={text} placeholder="Pregunta a tu profe…" onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send() } }} />
+        <button type="submit" className="tc-send" disabled={!text.trim() || sending}>{sending ? 'Enviando…' : 'Enviar'}</button>
+      </form>
     </section>}
     <button type="button" className="tc-button" aria-expanded={open} onClick={() => setOpen(!open)}>
       <Mail aria-hidden="true" /> Profe {unread > 0 && <span className="tc-badge" aria-label={`${unread} sin leer`}>{unread}</span>}

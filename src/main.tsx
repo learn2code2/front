@@ -238,7 +238,7 @@ function App() {
       {page}
     </>}
     </div>
-    {subject && !iris && <TeacherChat artifactId={subject[2]} />}
+    {subject && !iris && <TeacherChat key={subject[1]} subjectId={subject[1]} artifactId={subject[2]} />}
   </div>
 }
 
