@@ -1,6 +1,5 @@
-/* Portada (/): pantalla de título sin sesión y home del alumno en el mismo marco, más el login del menú del profe. Estética de cartucho: bordes de 2px, sombra dura de 4px
+/* Portada (/): pantalla de título sin sesión y home del alumno en el mismo marco. Estética de cartucho: bordes de 2px, sombra dura de 4px
    y la paleta del juego. */
-.join-page { display: grid; justify-items: center; align-content: start; padding-top: clamp(24px, 7vh, 72px) }
 .join-cartridge {
   width: min(100%, 560px); display: grid; gap: 18px; padding: 14px 14px 20px;
   background: var(--sea); color: var(--desk); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink);
@@ -54,7 +53,6 @@
 .join-session-text { margin: 0; color: var(--desk); font: 600 14px/1.45 var(--heading) }
 .join-submit { display: inline-flex; align-items: center; justify-content: center; gap: 8px }
 .join-submit svg { width: 18px; height: 18px }
-.join-link { text-decoration: none }
 .join-wide { justify-content: center; font-family: var(--heading); letter-spacing: 0 }
 .join-login { justify-content: center; min-width: 0; padding: 0 6px; white-space: nowrap; font-family: var(--heading); font-size: 13px; letter-spacing: 0 }
 .join-divider { display: flex; align-items: center; gap: 10px; margin-top: 8px; font: 10px var(--display); letter-spacing: .06em; color: var(--mint) }

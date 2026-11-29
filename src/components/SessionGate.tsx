@@ -3,10 +3,9 @@ import { Login } from 'pixelarticons/react'
 import { ApiError } from '../services/worldApi.ts'
 import { auth0Login, chooseRole, DEMO_STUDENTS, DEMO_TEACHER, demoLogin } from '../services/session.ts'
 import type { Role, User } from '../types/db.ts'
-import '../pages/homePage.css'
 
 // Sin sesión: con Auth0 o con el login demo (el profe y los alumnos del seed). Sin rol: se elige una vez.
-// Lo usan la portada y el menú del profe; quien lo monta decide adónde ir según el rol.
+// Lo monta la portada, que decide adónde ir según el rol.
 export function SessionGate({ user, onUser }: { user: User | null; onUser: (user: User | null) => void }) {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)

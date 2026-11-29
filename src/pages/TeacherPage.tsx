@@ -6,7 +6,6 @@ import type { Active, Announcements, DragEndEvent, DragOverEvent, Over } from '@
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { ArrowLeft, ArrowRight, BookOpen, Chart, Check, Copy, Link, Lock, Map as MapIcon, Move, Pencil, Plus, Trash } from 'pixelarticons/react'
-import { SessionGate } from '../components/SessionGate.tsx'
 import { sortedTopics, stationLabel } from '../game/worldRules.ts'
 import { logout, me } from '../services/session.ts'
 import {
@@ -49,36 +48,29 @@ function blankDocument(title: string, kind: ArtifactKind) {
   }
 }
 
-// Sin sesión de profe no hay menú: login, elegir rol o aviso de que la cuenta es de alumno.
-function TeacherGate({ children }: { children: (user: User, onLogout: () => void) => ReactNode }) {
+// Sin sesión de profe no hay menú: se vuelve a la portada, que tiene el login (y lleva aquí al profe) o el home del
+// alumno. Al salir, lo mismo.
+function TeacherGate({ navigate, children }: { navigate: Navigate; children: (user: User, onLogout: () => void) => ReactNode }) {
   const [user, setUser] = useState<User | null | 'loading' | 'error'>('loading')
+  const teacher = typeof user === 'object' && user?.role === 'teacher' ? user : null
   useEffect(() => {
     let alive = true
     me().then((found) => { if (alive) setUser(found) }, () => { if (alive) setUser('error') })
     return () => { alive = false }
   }, [])
+  useEffect(() => {
+    if (user !== 'loading' && user !== 'error' && !teacher) navigate('/', true)
+  }, [user])
   async function leave() {
     await logout().catch(() => undefined)
-    setUser(null)
+    navigate('/', true)
   }
-  if (user === 'loading') return <main className="page profe-page" aria-busy="true" />
-  if (typeof user === 'object' && user?.role === 'teacher') return children(user, () => void leave())
-  return <main className="page join-page">
-    <section className="join-cartridge" aria-labelledby="profe-gate-title">
-      <div className="join-label">
-        <span className="join-eyebrow"><BookOpen aria-hidden="true" /> MENÚ DEL PROFE</span>
-        <h1 id="profe-gate-title" tabIndex={-1}>Entra como profe</h1>
-        <p>Aquí creas tus asignaturas y las organizas en temas y niveles de teoría y práctica para tus alumnos.</p>
-      </div>
-      {user === 'error' ? <p className="join-error" role="alert">No se ha podido conectar con el servidor. Recarga la página en un momento.</p>
-        : user?.role === 'student' ? <div className="join-form join-session">
-          <p className="join-session-text">Has entrado como alumno (<strong>{user.name}</strong>). El menú del profe es solo para profes.</p>
-          <a className="join-submit join-link" href="/">Ir a mis asignaturas</a>
-          <button type="button" className="join-chip join-wide" onClick={() => void leave()}>Cambiar de cuenta</button>
-        </div>
-        : <SessionGate user={user} onUser={setUser} />}
-    </section>
+  if (teacher) return children(teacher, () => void leave())
+  if (user === 'error') return <main className="page empty-page">
+    <h1 tabIndex={-1}>Sin conexión</h1>
+    <p role="alert">No se ha podido conectar con el servidor. Recarga la página en un momento.</p>
   </main>
+  return <main className="page profe-page" aria-busy="true" />
 }
 
 function Notice({ notice, onClose }: { notice: string; onClose: () => void }) {
@@ -97,7 +89,7 @@ function TopBar({ user, onLogout, children }: { user: User; onLogout: () => void
 
 // /profe: las asignaturas del profe y crear una nueva.
 export function TeacherHome({ navigate }: { navigate: Navigate }) {
-  return <TeacherGate>{(user, onLogout) => <SubjectList user={user} onLogout={onLogout} navigate={navigate} />}</TeacherGate>
+  return <TeacherGate navigate={navigate}>{(user, onLogout) => <SubjectList user={user} onLogout={onLogout} navigate={navigate} />}</TeacherGate>
 }
 
 function SubjectList({ user, onLogout, navigate }: { user: User; onLogout: () => void; navigate: Navigate }) {
@@ -158,7 +150,7 @@ function SubjectList({ user, onLogout, navigate }: { user: User; onLogout: () =>
 
 // /profe/:subjectId: una asignatura concreta.
 export function TeacherSubject({ subjectId, navigate }: { subjectId: string; navigate: Navigate }) {
-  return <TeacherGate>{(user, onLogout) => <SubjectEditor user={user} onLogout={onLogout} subjectId={subjectId} navigate={navigate} />}</TeacherGate>
+  return <TeacherGate navigate={navigate}>{(user, onLogout) => <SubjectEditor user={user} onLogout={onLogout} subjectId={subjectId} navigate={navigate} />}</TeacherGate>
 }
 
 /** Botón que pide confirmación en el sitio antes de borrar. */
