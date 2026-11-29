@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpen, Check, Copy, Link, Lock, Map as MapIcon, Pencil, Plus, Trash } from 'pixelarticons/react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpen, Chart, Check, Copy, Link, Lock, Map as MapIcon, Pencil, Plus, Trash } from 'pixelarticons/react'
 import { SessionGate } from '../components/SessionGate.tsx'
 import { sortedTopics, stationLabel } from '../game/worldRules.ts'
 import { logout, me } from '../services/session.ts'
@@ -306,6 +306,8 @@ function SubjectHeader({ tree, topicCount, levelCount, busy, onSave, onDelete }:
         <small>Tus alumnos entran con él en la portada.</small>
       </div>
       <a className="profe-button primary profe-wide" href={`/w/${tree.id}`}><MapIcon aria-hidden="true" /> Ver archipiélago</a>
+      <a className="profe-button profe-wide" href={`/editor?subject=${encodeURIComponent(tree.id)}`}><Pencil aria-hidden="true" /> Abrir el editor</a>
+      <a className="profe-button profe-wide" href={`/editor?subject=${encodeURIComponent(tree.id)}&tab=clase`}><Chart aria-hidden="true" /> Mi clase: resultados y chat</a>
       <div className="profe-danger-zone">
         <ConfirmDelete label="Borrar la asignatura" question="¿Borrar la asignatura con todos sus temas, niveles y el progreso de los alumnos?"
           disabled={busy} onConfirm={onDelete} />
