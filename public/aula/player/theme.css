@@ -231,7 +231,7 @@ kbd { font: 700 11px var(--mono); border: 1.5px solid currentColor; border-radiu
 .modo-editor .obj[draggable="true"] { cursor: grab; }
 .modo-editor .obj.arrastrando { opacity: .3; }
 .modo-editor .zona { min-height: 64px; padding: 8px; border-radius: 12px; border: 2px dashed #e0d5be; position: relative; }
-.modo-editor .zona::before { content: attr(data-zona); position: absolute; top: -10px; right: 10px; font: 700 10px var(--mono); color: var(--suave); background: var(--fondo); padding: 0 6px; }
+.modo-editor .zona::before { content: attr(data-rotulo); position: absolute; top: -10px; right: 10px; font: 700 10px var(--mono); color: var(--suave); background: var(--fondo); padding: 0 6px; }
 .modo-editor .zona.sobre { background: var(--acento-suave); border-color: var(--acento); }
 .modo-editor .indicador { height: 5px; border-radius: 3px; background: var(--acento); flex: none; margin: -3px 0; }
 .modo-editor input, .modo-editor button:not(.siempre), .modo-editor .opcion, .modo-editor .bloque { pointer-events: none; }
@@ -330,3 +330,9 @@ button.mini { border-radius: 3px; }
 .deck-mini { display: flex; gap: 10px; align-items: baseline; padding: 8px 12px; border: 2px solid var(--borde); background: var(--papel); }
 .deck-mini small { margin-left: auto; color: var(--suave); white-space: nowrap; }
 .layout-card .zona-center { width: min(620px, 94vw); }
+
+/* narración */
+.btn-escuchar.activo { background: var(--acento); color: #fff; }
+.btn-oir { margin-left: 10px; padding: 0 8px; font-size: 12px; box-shadow: none; }
+.loro.hablando { animation: hablar .5s ease-in-out infinite alternate; display: inline-block; }
+@keyframes hablar { from { transform: rotate(-6deg) translateY(0); } to { transform: rotate(6deg) translateY(-3px); } }

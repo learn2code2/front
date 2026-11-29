@@ -6,8 +6,8 @@
 // Todo documento pasa por el mismo validador que las ediciones del profe; si falla,
 // se le devuelven los errores para que lo corrija. El profe acepta o descarta.
 //
-// Para probar: llamada directa a OpenAI desde el navegador con tu clave.
-// En la versión real esto vive en el back (POST /topics/:id/generate y /artifacts/:id/ai-edit).
+// La llamada a OpenAI la hace el back (POST /ai/chat): la clave solo vive en su .env.
+// En desarrollo, Vite redirige /api/* al back (vite.config.ts).
 import { CATALOGO, LAYOUTS, COMUNES, FORMATO, EVENTOS_REGLA, ACCIONES_REGLA } from '../schema/catalogo.js';
 import { validar } from '../schema/validar.js';
 import { md } from '../schema/md.js';
@@ -16,8 +16,24 @@ const CLAVE = 'aula-editor.ia';
 const MAX_REINTENTOS = 2;
 const TURNOS_DE_CONTEXTO = 6;
 
+// Solo preferencias (el modelo); nunca claves. Si quedó alguna clave guardada de antes, se borra.
 function leerConfig() {
-  try { return { apiKey: '', modelo: 'gpt-5-mini', ...JSON.parse(localStorage.getItem(CLAVE)) }; } catch { return { apiKey: '', modelo: 'gpt-5-mini' }; }
+  let c = {};
+  try { c = JSON.parse(localStorage.getItem(CLAVE)) ?? {}; } catch { /* sin almacenamiento */ }
+  if ('apiKey' in c) { delete c.apiKey; try { localStorage.setItem(CLAVE, JSON.stringify(c)); } catch { /* */ } }
+  return { modelo: '', ...c };
+}
+
+const ARRANCAR_BACK = 'Arranca el back: cd back && uv run python -m uvicorn app.main:app --reload';
+/** Qué servicios tiene configurados el back (GET /ai/status). */
+export async function estadoBack() {
+  try {
+    const r = await fetch('/api/ai/status');
+    if (!r.ok) throw new Error();
+    return { conectado: true, ...(await r.json()) };
+  } catch {
+    return { conectado: false, openai: false, elevenlabs: false };
+  }
 }
 
 // Descripción del formato generada desde el catálogo (fuente única).
@@ -46,7 +62,7 @@ Regla: { "when": { "event": ${EVENTOS_REGLA.join('|')}, "object"?, "if"?: "corre
 let sistemaCache = null;
 async function sistema() {
   if (sistemaCache) return sistemaCache;
-  const ejemplo = await (await fetch('../examples/traza-acumulador.json')).json();
+  const ejemplo = await (await fetch(new URL('../examples/traza-acumulador.json', import.meta.url))).json();
   sistemaCache = `Eres el asistente de un editor de contenido educativo de informática. Hablas con un PROFESOR en español.
 Los contenidos son artifacts: DOCUMENTOS JSON (nunca HTML, CSS ni JavaScript) que un player pinta.
 
@@ -68,24 +84,30 @@ Reglas de contenido:
 - Las pistas guían sin dar la respuesta, de más vaga a más concreta.
 - Código en Python salvo que el profe pida otro. Textos en español.
 - Pasos de una traza: valores exactamente correctos y "origin": "manual".
+- En teoría, pon "narration" en cada paso: una o dos frases claras, pensadas para leerse en voz alta (sin símbolos raros).
 
 Ejemplo de artifact válido (traza con pregunta a mitad):
 ${JSON.stringify(ejemplo)}`;
   return sistemaCache;
 }
 
-async function llamarOpenAI(config, mensajes) {
-  const r = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.apiKey}` },
-    body: JSON.stringify({ model: config.modelo || 'gpt-5-mini', response_format: { type: 'json_object' }, messages: mensajes }),
-  });
+async function llamarIA(config, mensajes) {
+  let r;
+  try {
+    r = await fetch('/api/ai/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: mensajes }),
+    });
+  } catch {
+    throw new Error(`No hay conexión con el back. ${ARRANCAR_BACK}`);
+  }
   if (!r.ok) {
-    const msg = await r.json().then((d) => d.error?.message, () => null);
-    throw new Error(`OpenAI respondió ${r.status}${msg ? `: ${msg}` : ''}`);
+    const detalle = await r.json().then((d) => (typeof d.detail === 'string' ? d.detail : JSON.stringify(d.detail)), () => null);
+    throw new Error(detalle ?? (r.status >= 500 ? `El back no responde (${r.status}). ${ARRANCAR_BACK}` : `Error ${r.status}`));
   }
   const datos = await r.json();
-  return { texto: datos.choices?.[0]?.message?.content ?? '{}', uso: datos.usage ?? {} };
+  return { texto: datos.text ?? '{}', uso: { prompt_tokens: datos.input_tokens, completion_tokens: datos.output_tokens } };
 }
 
 /** Un turno de chat: llamada + validación + reintento con los errores. */
@@ -106,7 +128,7 @@ async function conversar({ historial, prompt, documento, seleccion, tema, forzar
   const uso = { entrada: 0, salida: 0, llamadas: 0 };
   for (let intento = 0; intento <= MAX_REINTENTOS; intento++) {
     progreso(intento ? `Corrigiendo errores (intento ${intento + 1})…` : 'Pensando…');
-    const r = await llamarOpenAI(config, mensajes);
+    const r = await llamarIA(config, mensajes);
     uso.entrada += r.uso.prompt_tokens ?? 0; uso.salida += r.uso.completion_tokens ?? 0; uso.llamadas++;
     let res;
     try { res = JSON.parse(r.texto); } catch { res = null; }
@@ -171,8 +193,7 @@ export function montarChat(contenedor, api) {
   const entrada = h('textarea', { rows: 1, placeholder: 'Escribe a la IA…', 'aria-label': 'Mensaje para la IA' });
   const enviarBtn = h('button', { class: 'chat-enviar', title: 'Enviar (Enter)', 'aria-label': 'Enviar' }, '↑');
   contenedor.replaceChildren(
-    h('div', { class: 'chat-cab' }, h('span', { class: 'ia-chispa' }, '✦'), h('strong', {}, 'Asistente'), h('span', { class: 'sep' }),
-      h('button', { class: 'mini', title: 'Configurar la IA', onclick: () => configurar() }, '⚙')),
+    h('div', { class: 'chat-cab' }, h('span', { class: 'ia-chispa' }, '✦'), h('strong', {}, 'Asistente')),
     lista,
     h('div', { class: 'chat-pie' }, sugeridas, h('div', { class: 'chat-caja' }, contexto, h('div', { class: 'chat-fila' }, entrada, enviarBtn))));
 
@@ -226,7 +247,7 @@ export function montarChat(contenedor, api) {
       h('div', { class: 'chat-vacio-ico' }, '✦'),
       h('strong', {}, api.documento() ? 'Pídeme cambios en este artifact' : 'Elige un artifact o pídeme uno nuevo'),
       h('p', {}, 'Las propuestas se ven en el lienzo antes de aplicarlas. Selecciona un objeto para hablar solo de él.'),
-      !config.apiKey ? h('button', { class: 'mini ia', onclick: () => configurar() }, 'Configurar la IA') : null);
+      avisoBack);
   }
 
   function pintarContexto() {
@@ -238,24 +259,17 @@ export function montarChat(contenedor, api) {
     sugeridas.replaceChildren(...(api.documento() && !ocupado ? sugerencias(sel).slice(0, 3) : []).map((t) => h('button', { class: 'chip-sug', onclick: () => enviar(t) }, t)));
   }
 
-  function configurar() {
-    const clave = h('input', { type: 'password', placeholder: 'sk-…', value: config.apiKey, autocomplete: 'off' });
-    const modelo = h('input', { placeholder: 'gpt-5-mini', value: config.modelo });
-    api.abrirModal('Configurar la IA', h('div', { class: 'form-ia' },
-      h('label', {}, 'Clave de OpenAI', clave, h('span', { class: 'ayuda' }, 'Solo para probar: se guarda en este navegador. En producción la IA se llama desde el back.')),
-      h('label', {}, 'Modelo', modelo),
-      h('div', { class: 'botones' }, h('button', { class: 'primario', onclick: () => {
-        config = { apiKey: clave.value.trim(), modelo: modelo.value.trim() || 'gpt-5-mini' };
-        try { localStorage.setItem(CLAVE, JSON.stringify(config)); } catch { /* sin almacenamiento */ }
-        api.cerrarModal(); pintarLista(); entrada.focus();
-      } }, 'Guardar'))));
-    setTimeout(() => clave.focus());
+  // Aviso en la bienvenida si el back no está arrancado o le falta la clave.
+  const avisoBack = h('div', { class: 'aviso-back' });
+  async function comprobarBack() {
+    const e = await estadoBack();
+    avisoBack.textContent = !e.conectado ? `⚠ No hay conexión con el back. ${ARRANCAR_BACK}` : !e.openai ? '⚠ Al back le falta OPENAI_API_KEY en su .env.' : '';
+    return e;
   }
 
   async function enviar(texto, { forzarCrear = false, tema = null } = {}) {
     texto = texto.trim();
     if (!texto || ocupado) return;
-    if (!config.apiKey) return configurar();
     const msgs = historial();
     const previos = msgs.filter((m) => m.rol === 'profe' || m.rol === 'ia');
     msgs.push({ rol: 'profe', texto });
@@ -281,7 +295,7 @@ export function montarChat(contenedor, api) {
       msgs.push(m);
     } catch (e) {
       msgs.splice(msgs.indexOf(pensando), 1);
-      msgs.push({ rol: 'error', texto: e.message, accion: /401|clave|key/i.test(e.message) ? { texto: 'Revisar clave', fn: configurar } : null });
+      msgs.push({ rol: 'error', texto: e.message });
     } finally {
       ocupado = false; enviarBtn.disabled = false;
       pintarContexto(); pintarLista();
@@ -300,13 +314,15 @@ export function montarChat(contenedor, api) {
   enviarBtn.onclick = () => enviar(entrada.value);
   addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); entrada.focus(); } });
 
-  pintarLista(); pintarContexto();
+  pintarLista(); pintarContexto(); void comprobarBack();
   return {
     /** El editor avisa de cambios de artifact o de selección. */
     actualizar() { pintarContexto(); pintarLista(); },
     /** El editor avisa de que una propuesta se aceptó o descartó. */
     propuestaResuelta(id, estado) { const t = tarjetas.get(id); if (t && t.msg.estado === 'pendiente') { t.msg.estado = estado; t.pintar(); } },
     enfocar() { entrada.focus(); },
+    /** Deja escrita una petición (p. ej. «Crear refuerzo» desde Mi clase) para que el profe la revise y la envíe. */
+    escribir(texto) { entrada.value = texto; autoAlto(); entrada.focus(); entrada.setSelectionRange(texto.length, texto.length); },
     /** Crear un artifact nuevo en un tema (desde la galería). */
     crear(tema, texto) { return enviar(texto, { forzarCrear: true, tema }); },
   };

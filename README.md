@@ -84,9 +84,8 @@ un documento JSON (`classroom-artifact/1`, ver `ARTIFACT_SPEC.md`) que dibuja un
 - Doble clic en el lienzo para editar textos, código y opciones; arrastrar para mover entre zonas.
 - Modo grabación: elige un paso en la tira inferior y lo que cambies se guarda como cambio de ese paso.
 - «Probar como alumno» abre el player en modo vista previa y muestra los eventos que recibiría la plataforma.
-- A la derecha, un chat con la IA (⚙ para poner una clave de OpenAI): responde dudas, propone cambios sobre el artifact
-  o el objeto seleccionado y crea artifacts nuevos. Las propuestas se ven en el lienzo antes de aceptarlas. Se llama
-  desde el navegador **solo para probar**; en producción va en el back.
+- A la derecha, un chat con la IA: responde dudas, propone cambios sobre el artifact o el objeto seleccionado
+  y crea artifacts nuevos. Las propuestas se ven en el lienzo antes de aceptarlas.
 - «☰ Propiedades» abre el panel con todas las propiedades del objeto seleccionado.
 - «⟳ Generar pasos desde el código» ejecuta el código de verdad (Python con Pyodide, en un Web Worker)
   y crea un paso por línea con los valores reales: variables, arrays, consola, tabla de traza y pila.
@@ -95,6 +94,32 @@ un documento JSON (`classroom-artifact/1`, ver `ARTIFACT_SPEC.md`) que dibuja un
 - Plantillas de práctica: predice y ejecuta, ordenar código, encontrar el bug, completar el hueco
   (también comprobado ejecutando tests) y simular un algoritmo de ordenación a mano.
 - Repaso tipo Vaia (`deck`): tarjetas con opciones, verdadero/falso o para girar; las falladas vuelven al final.
+
+### 📊 Mi clase y chat con los alumnos
+
+- En el editor, la pestaña **📊 Mi clase** muestra el mapa de la clase (cada estación en verde, ámbar
+  o rojo), los alumnos que hay que revisar y su ficha. **✦ Resumir la clase** pide a la IA los
+  patrones, los alumnos a revisar y acciones («Crear refuerzo» lleva el encargo al chat del
+  contenido). En la ficha de cada alumno está el chat con él y **✦ Redactar con IA**: un borrador
+  que el profe edita antes de enviar. A la IA solo le llegan seudónimos.
+- En el juego, el botón **📬 Profe** abre el chat del alumno; desde una sala, la pregunta lleva su
+  contexto («Sala 1-2»).
+- De momento la clase es **simulada** (`GET /ai/demo/class-results` del back) y los mensajes se
+  guardan en este navegador (`public/aula/chat.js`), con un selector «Demo · eres» en vez de login.
+  El contrato de las tablas y rutas reales está en `back/docs/ACTIVITY_AND_CHAT.md`.
+
+### IA y voz: necesitan el back
+
+El chat (OpenAI) y la narración (ElevenLabs) los llama el back; las claves solo están en `back/.env`
+(`OPENAI_API_KEY`, `ELEVEN_LABS_KEY`) y el navegador nunca las ve. En desarrollo, Vite redirige `/api/*`
+al back (`vite.config.ts`; otra dirección con `BACK_URL=...`).
+
+```sh
+cd back && uv run python -m uvicorn app.main:app --reload   # http://localhost:8000
+cd front && npm run dev                                      # http://localhost:5173/editor
+```
+
+En el editor, ⚙ (chat) y «⚙ Voz» (narración) muestran si el back está conectado y configurado.
 
 ## Capturas
 

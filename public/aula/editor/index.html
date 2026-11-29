@@ -11,6 +11,10 @@
 <body>
   <header class="cab">
     <strong>Editor de contenidos</strong>
+    <nav class="pestanas-editor" aria-label="Vistas del editor">
+      <button id="tab-contenido" class="activa" aria-pressed="true">✏️ Contenido</button>
+      <button id="tab-clase" aria-pressed="false">📊 Mi clase <span id="tab-clase-aviso" class="aviso-pestana" hidden></span></button>
+    </nav>
     <span class="sep"></span>
     <button id="deshacer" class="mini" title="Deshacer (Ctrl+Z)">↶</button>
     <button id="rehacer" class="mini" title="Rehacer (Ctrl+Shift+Z)">↷</button>
@@ -32,6 +36,7 @@
   </main>
 
   <aside class="lateral chat" id="chat"></aside>
+  <section class="clase" id="clase" hidden aria-label="Mi clase"></section>
 
   <dialog id="modal"><div class="modal-cab"><h2 id="modal-titulo"></h2><button class="mini" onclick="this.closest('dialog').close()">✕</button></div><div id="modal-cuerpo"></div></dialog>
   <script type="module" src="editor.js"></script>
