@@ -15,11 +15,12 @@ const detalle = (cuerpo) => typeof cuerpo?.detail === 'string' ? cuerpo.detail
 
 async function api(ruta, { metodo = 'GET', cuerpo } = {}) {
   let r;
+  const formulario = cuerpo instanceof FormData; // subida de ficheros: el navegador pone el content-type
   try {
     r = await fetch(`/api${ruta}`, {
       method: metodo, credentials: 'same-origin',
-      headers: cuerpo === undefined ? undefined : { 'content-type': 'application/json' },
-      body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
+      headers: cuerpo === undefined || formulario ? undefined : { 'content-type': 'application/json' },
+      body: cuerpo === undefined || formulario ? cuerpo : JSON.stringify(cuerpo),
     });
   } catch { throw new ErrorApi(0, 'sin_conexion'); }
   if (!r.ok) throw new ErrorApi(r.status, detalle(await r.json().catch(() => null)));
@@ -41,6 +42,14 @@ const MENSAJES = {
   topic_other_subject: 'Solo se puede mover a un tema de la misma asignatura.',
   demo_login_disabled: 'El login demo está desactivado en este servidor.',
   role_already_set: 'Esta cuenta ya tiene un rol.',
+  material_not_found: 'Uno de los materiales ya no existe.',
+  unsupported_file_type: 'Ese tipo de fichero no se puede leer. Sube PDF, Word (.docx) o texto (.txt, .md, código…).',
+  unreadable_file: 'No se ha podido leer el fichero: puede que esté dañado o protegido.',
+  empty_material: 'El fichero no tiene texto (¿es un PDF escaneado?).',
+  file_too_large: 'El fichero es demasiado grande (máximo 15 MB).',
+  job_not_found: 'La generación ya no existe: puede que el servidor se haya reiniciado.',
+  openai_not_configured: 'El servidor no tiene configurada la clave de OpenAI.',
+  subject_id_required: 'Falta la asignatura para usar el material.',
 };
 // Lo que comprueba el back de un documento (app/world.py, document_fields).
 const DOCUMENTO = [
@@ -76,7 +85,11 @@ const id = encodeURIComponent;
 export const asignatura = (s) => api(`/subjects/${id(s)}`);
 /** Un nivel con su document. */
 export const artifact = (a) => api(`/artifacts/${id(a)}`);
-/** Nivel nuevo al final del tema (plantilla, lienzo en blanco o propuesta de la IA). */
-export const crearArtifact = (t, document) => api(`/topics/${id(t)}/artifacts`, { metodo: 'POST', cuerpo: { document } });
+/** Nivel nuevo en el tema (plantilla, lienzo en blanco o propuesta de la IA): al final, o en `posicion` (1, 2…). */
+export const crearArtifact = (t, document, posicion = null) =>
+  api(`/topics/${id(t)}/artifacts`, { metodo: 'POST', cuerpo: { document, ...(posicion ? { position: posicion } : {}) } });
 /** El document entero; el back copia de él title y kind. */
 export const guardarArtifact = (a, document) => api(`/artifacts/${id(a)}`, { metodo: 'PUT', cuerpo: { document } });
+
+// ---------- material del profe y generación de temas con IA (editor/topicGen.js) ----------
+export const request = api;

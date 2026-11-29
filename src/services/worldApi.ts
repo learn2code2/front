@@ -143,6 +143,25 @@ export async function saveProgress(subjectId: string, artifactId: string, state:
   return stored[artifactId]
 }
 
+/** Lo que hace el alumno dentro del nivel (intentos, pistas, autoevaluaciones), para el panel del profe. */
+export interface PlayerEvent {
+  type: 'attempt' | 'hint_request' | 'self_assessment'
+  object?: string | null
+  correct?: boolean | null
+  answer?: unknown
+  misconception?: string | null
+  data?: Record<string, unknown> | null
+}
+
+/** Envía un lote de eventos del player. Con keepalive llega aunque el alumno cierre la sala. */
+export async function sendEvents(artifactId: string, events: PlayerEvent[]): Promise<void> {
+  if (USE_MOCKS || !events.length) return
+  await fetch(`/api/artifacts/${segment(artifactId)}/events`, {
+    method: 'POST', credentials: 'same-origin', keepalive: true,
+    headers: { 'content-type': 'application/json' }, body: JSON.stringify({ events }),
+  })
+}
+
 /** Marca el artifact como completado si no está bloqueado y devuelve el progreso en la asignatura. Repetirlo no cambia nada. */
 export async function completeArtifact(subjectId: string, artifactId: string): Promise<DbProgress[]> {
   if (!USE_MOCKS) return request(`/artifacts/${segment(artifactId)}/complete`, { method: 'POST' })

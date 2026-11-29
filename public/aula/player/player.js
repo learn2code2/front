@@ -33,6 +33,7 @@ let ejecutando = 0; // ejecuciones de Python en curso
 let auto = null; // temporizador de reproducción automática
 let narrar = (() => { try { return localStorage.getItem('player.narrar') === '1'; } catch { return false; } })();
 let hablando = false;
+let avisoVoz = ''; // por qué no suena nada: sin audio y sin voces, o nada que leer todavía
 let narracionEnCurso = Promise.resolve();
 let silencio = (() => { try { return localStorage.getItem('player.silencio') === '1'; } catch { return false; } })();
 
@@ -131,6 +132,7 @@ function bloqueado() {
 const alFinal = () => paso >= pasos().length && pi >= doc.screens.length - 1;
 
 function siguiente() {
+  avisoVoz = '';
   if (bloqueado()) return;
   if (paso < pasos().length) {
     paso++;
@@ -150,6 +152,7 @@ function siguiente() {
 }
 
 function atras() {
+  avisoVoz = '';
   pararAuto();
   if (paso > 0) paso--;
   else if (pi > 0) { pi--; extra = []; paso = pasos().length; }
@@ -183,8 +186,12 @@ function textoNarracion() {
 function narrarAhora() {
   const texto = textoNarracion();
   if (!texto) { pararVoz(); return (narracionEnCurso = Promise.resolve()); }
-  hablando = true; pintar();
-  narracionEnCurso = reproducir(texto).then(() => { hablando = false; pintar(); });
+  hablando = true; avisoVoz = ''; pintar();
+  narracionEnCurso = reproducir(texto).then((r) => {
+    hablando = false;
+    if (r === 'sin-voz') avisoVoz = '🔇 Este texto aún no tiene audio. Tu profe tiene que generarlo.';
+    pintar();
+  });
   return narracionEnCurso;
 }
 function narrarSiToca() {
@@ -194,7 +201,11 @@ function narrarSiToca() {
 function alternarNarracion() {
   narrar = !narrar;
   try { localStorage.setItem('player.narrar', narrar ? '1' : '0'); } catch { /* sin almacenamiento */ }
-  if (narrar) narrarAhora(); else { pararVoz(); hablando = false; }
+  if (narrar) {
+    narrarAhora();
+    // Al empezar un nivel a veces no hay nada que leer: la narración llega con cada paso.
+    if (!textoNarracion()) avisoVoz = pasos().length ? '🗣 Narración activada: te leeré cada paso al pulsar «Siguiente».' : '🗣 Narración activada.';
+  } else { pararVoz(); hablando = false; avisoVoz = ''; }
   pintar();
 }
 
@@ -491,7 +502,8 @@ function barra() {
     h('div', { class: 'guia-loro' }, h('span', { class: `loro ${hablando ? 'hablando' : ''}`, 'aria-hidden': 'true' }, '🦜'),
       h('div', { class: `bocadillo ${espera ? 'espera' : ''}`, key: `${pi}-${paso}` }, texto,
         textoNarracion() ? h('button', { class: 'mini sec siempre btn-oir', title: hablando ? 'Parar' : 'Escuchar esto', 'aria-label': hablando ? 'Parar' : 'Escuchar esto',
-          onclick: () => (hablando ? (pararVoz(), hablando = false, pintar()) : narrarAhora()) }, hablando ? '■' : '▶') : null)),
+          onclick: () => (hablando ? (pararVoz(), hablando = false, pintar()) : narrarAhora()) }, hablando ? '■' : '▶') : null,
+        avisoVoz ? h('small', { class: 'sin-voz', role: 'status' }, avisoVoz) : null)),
     h('span', { class: 'cuenta' }, `${doc.screens.length > 1 ? `${pi + 1}/${doc.screens.length}` : ''}${doc.screens.length > 1 && total ? ' · ' : ''}${total ? `paso ${paso}/${total}` : ''}`),
     total ? h('button', { class: 'sec siempre', title: 'Reproducir los pasos solos', disabled: espera || paso >= total, onclick: alternarAuto }, auto ? '⏸' : '⏵ Auto') : null,
     (doc.hints ?? []).length ? h('button', { class: 'sec siempre', disabled: nivelPista >= doc.hints.length, onclick: darPista }, `💡 Pista${nivelPista ? ` ${nivelPista}/${doc.hints.length}` : ''}`) : null,

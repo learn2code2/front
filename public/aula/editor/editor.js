@@ -8,6 +8,7 @@ import { PLANTILLAS } from '../examples/index.js';
 import * as back from '../datos.js';
 import { montarChat, estadoBack } from './ia.js';
 import { montarClase } from './clase.js';
+import { createChatTools } from './chatTools.js';
 import * as mensajesChat from '../chat.js';
 import { campoEspecial, AVANZADAS } from './campos.js';
 import { ejecutarPython, entradasDe, soloEntradas, pasosDesdeTraza } from '../player/runner.js';
@@ -63,6 +64,19 @@ let asig = null;
 let errorCarga = '';
 if (!subjectId) errorCarga = 'Abre el editor desde el menú del profe: elige un nivel y pulsa «Editar contenido».';
 else try { asig = await back.asignatura(subjectId); } catch (e) { errorCarga = e.message; }
+
+// Material del profe y temas de varios niveles para el chat (chatTools.js).
+const herramientasChat = asig ? createChatTools(subjectId) : null;
+/** Vuelve a pedir el árbol (p. ej. tras generar niveles con IA) sin perder los document ya cargados, y abre `abrir`. */
+async function recargarAsignatura(abrir) {
+  await volcar();
+  const fresco = await intentar(() => back.asignatura(subjectId));
+  if (!fresco) return;
+  const docs = new Map(todosTemas().flatMap((t) => t.artifacts.filter((a) => a.document).map((a) => [a.id, a.document])));
+  for (const t of fresco.topics) for (const a of t.artifacts) if (docs.has(a.id)) a.document = docs.get(a.id);
+  asig = fresco;
+  if (abrir && abrir !== artId) await seleccionarArt(abrir); else refrescar();
+}
 
 // Guardado del documento: con debounce, un PUT por artifact cambiado. El deshacer sigue siendo local.
 const pendientes = new Map(); // id → artifact con cambios sin guardar
@@ -283,15 +297,27 @@ async function seleccionarArt(id) {
   if (modoLienzo !== 'editor') alternarPrueba();
   refrescar(); iniciarPlayer();
 }
-/** Crea el nivel en el back (plantilla, lienzo en blanco o propuesta de la IA) y lo abre. */
-export async function anadirArtifact(tema, documento) {
+/**
+ * Crea el nivel en el back (plantilla, lienzo en blanco o propuesta de la IA) y lo abre.
+ * extra.despuesDe: id del nivel tras el que se coloca (un refuerzo va justo detrás del nivel fallado).
+ */
+export async function anadirArtifact(tema, documento, extra = null) {
   if (!tema) return avisar('Crea antes un tema en el menú del profe.');
   documento.id = uid('art');
-  const r = await intentar(() => back.crearArtifact(tema.id, documento));
+  const tras = extra?.despuesDe ? tema.artifacts.findIndex((a) => a.id === extra.despuesDe) : -1;
+  const posicion = tras >= 0 ? tras + 2 : null;
+  const r = await intentar(() => back.crearArtifact(tema.id, documento, posicion));
   if (!r) return;
   const { document, ...nodo } = r;
-  tema.artifacts.push({ ...nodo, document: abrible(document), progress: null, locked: false });
+  const nuevo = { ...nodo, document: abrible(document), progress: null, locked: false };
+  if (posicion) tema.artifacts.splice(posicion - 1, 0, nuevo); else tema.artifacts.push(nuevo);
+  tema.artifacts.forEach((a, i) => { a.position = i + 1; });
   seleccionarArt(r.id);
+  if (extra?.refuerzo) {
+    const sala = `${todosTemas().indexOf(tema) + 1}-${tema.artifacts.indexOf(nuevo) + 1}`;
+    clase.refuerzoCreado({ ...extra, artifact: { id: r.id, title: r.title }, salaNueva: sala });
+    cambiarPestana('clase');
+  }
 }
 
 function galeria(tema) {
@@ -403,7 +429,7 @@ function aceptarPropuesta(id = propuesta?.id) {
   propuesta = null;
   ia?.propuestaResuelta(p.id, 'aceptada');
   if (p.modo === 'editar') ejecutar('ai_edit', (d) => { Object.keys(d).forEach((k) => delete d[k]); Object.assign(d, p.doc, { id: doc().id }); });
-  else anadirArtifact(p.tema, p.doc);
+  else anadirArtifact(p.tema, p.doc, p.extra);
   iniciarPlayer();
 }
 function pintarPropuesta() {
@@ -860,13 +886,13 @@ async function generarConProgreso(fragmentos, { boton, progreso, barra }) {
     const r = await generarVarios(fragmentos, {
       firma,
       alAvanzar: ({ hechos, total, nuevos }) => {
-        progreso.textContent = `Generando… ${hechos}/${total} (${nuevos} nuevos)`;
+        progreso.textContent = `Preparando el audio… ${hechos}/${total} (${nuevos} generados)`;
         if (barra) barra.style.width = `${total ? (hechos / total) * 100 : 100}%`;
       },
     });
     progreso.textContent = r.errores.length
       ? `⚠ ${r.nuevos} generados, ${r.errores.length} con error: ${r.errores[0].error}`
-      : `✓ Listo: ${r.nuevos} audios nuevos, ${r.yaEstaban} ya estaban generados con esta voz.`;
+      : `✓ Listo para los alumnos: ${r.nuevos} generados, ${r.subidos} subidos desde este navegador (gratis), ${r.yaEstaban} ya estaban.`;
     return r;
   } finally {
     boton.disabled = false;
@@ -1017,6 +1043,11 @@ ia = montarChat($('#chat'), {
   artId: () => artId,
   seleccion: () => (objSel && !propuesta ? pantalla()?.objects.find((o) => o.id === objSel) ?? null : null),
   temaActual: () => buscarArt(artId).tema ?? todosTemas()[0],
+  herramientas: herramientasChat,
+  temas: () => todosTemas(),
+  locale: ['ca', 'es', 'en'].includes(usuario.locale) ? usuario.locale : 'es',
+  recargar: () => recargarAsignatura(),
+  abrir: (id) => recargarAsignatura(id),
   mostrarPropuesta,
   aceptar: (id) => aceptarPropuesta(id),
   descartar: (id) => descartarPropuesta(true, id),
@@ -1029,7 +1060,12 @@ ia = montarChat($('#chat'), {
 const clase = montarClase($('#clase'), {
   h,
   subjectId: asig ? subjectId : null,
-  crearRefuerzo: (texto) => { cambiarPestana('contenido'); ia.escribir(texto); },
+  crearRefuerzo: (texto, refuerzo = null) => {
+    cambiarPestana('contenido');
+    const tema = refuerzo ? buscarArt(refuerzo.despuesDe).tema : null;
+    if (!tema) return ia.escribir(texto);
+    ia.crear(tema, texto, refuerzo);
+  },
   abrirArtifact: (id) => { cambiarPestana('contenido'); if (id && buscarArt(id).art) seleccionarArt(id); },
 });
 function cambiarPestana(p) {

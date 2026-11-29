@@ -456,3 +456,56 @@ body.modo-clase #arbol, body.modo-clase .centro, body.modo-clase #chat, body.mod
 .redactor .botones { display: flex; gap: 6px; align-items: center; }
 .nota-ia summary { font-size: 12px; color: var(--suave); cursor: pointer; }
 .nota-ia input { margin-top: 4px; }
+
+/* ---------- chat: material del profe (📎) y planes de varios niveles (chatTools.js) ---------- */
+.chat-material { display: flex; flex-wrap: wrap; gap: 4px; }
+.chat-material:empty { display: none; }
+.chip-mat { display: inline-flex; align-items: center; max-width: 100%; border: 1px solid #cfc3ee; background: var(--ia-suave); border-radius: 999px; font-size: 11.5px; }
+.chip-mat.apagado { background: transparent; border-style: dashed; opacity: .6; }
+.chip-mat.subiendo { padding: 2px 8px; color: var(--suave); }
+.chip-mat button { border: 0; background: none; padding: 2px 6px; font-size: inherit; border-radius: 999px; }
+.chip-mat-nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 190px; }
+.chip-mat-borrar { color: var(--suave); }
+.chip-mat-borrar:hover { color: var(--mal); background: none !important; }
+.chat-clip { border: 0; background: none; padding: 4px 6px; font-size: 16px; align-self: flex-end; }
+.prop.plan .plan-resumen { color: var(--suave); }
+.plan-niveles { margin: 2px 0; padding-left: 20px; display: grid; gap: 3px; }
+.plan-niveles details { font-size: 11.5px; color: var(--mal); }
+.chip-kind { font-size: 10.5px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--borde); }
+.chip-kind.theory { color: #3b5bdb; border-color: #bac8ff; }
+.chip-kind.practice { color: #2b8a3e; border-color: #b2f2bb; }
+.plan-req { color: var(--suave); }
+.nivel-estado { font-size: 11.5px; color: var(--ia); }
+.nivel-estado.saved { color: var(--ok); }
+.nivel-estado.failed { color: var(--mal); }
+.prop.plan.estado-hecho { border-left-color: var(--ok); }
+.prop.plan.estado-descartado, .prop.plan.estado-sustituido { border-left-color: var(--borde); opacity: .6; }
+.prop.plan.estado-fallido { border-left-color: var(--mal); }
+
+/* ===== Mi clase: preguntas más falladas → nivel de refuerzo ===== */
+.lista-preguntas { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.lista-preguntas li { border: 1px solid var(--borde); border-radius: 6px; background: #fff; }
+.lista-preguntas li.sel { border-color: var(--ia); box-shadow: 0 0 0 1px var(--ia) inset; background: var(--ia-suave); }
+.pregunta-fila { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; padding: 8px 10px; cursor: pointer; }
+.pregunta-fila input { margin-top: 3px; accent-color: var(--ia); }
+.pregunta-cuerpo { display: grid; gap: 4px; min-width: 0; }
+.pregunta-cab { display: flex; gap: 8px; align-items: baseline; font-size: 12.5px; }
+.pregunta-cab .est-id { font: 400 9px "Silkscreen", monospace; color: var(--suave); }
+.pregunta-texto { font-size: 13px; color: var(--texto); }
+.pregunta-texto p { margin: 0; }
+.pregunta-datos { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--suave); flex-wrap: wrap; }
+.pregunta-datos b { color: var(--mal); }
+.barra-fallo { width: 70px; height: 6px; border-radius: 99px; background: var(--ok-suave); overflow: hidden; display: inline-block; }
+.barra-fallo i { display: block; height: 100%; background: var(--mal); }
+.pregunta-error { font-size: 12px; color: #8f2c26; }
+.pregunta-alumnos { font-size: 11.5px; color: var(--suave); }
+.preguntas .botones { justify-content: flex-end; }
+
+.aviso-refuerzo { border-color: var(--ia); background: var(--ia-suave); }
+.aviso-refuerzo h3 { justify-content: space-between; }
+.aviso-refuerzo textarea { width: 100%; font: inherit; font-size: 13px; padding: 8px; border: 1px solid var(--borde); border-radius: var(--radio); resize: vertical; background: #fff; }
+.aviso-refuerzo .chips-alumnos { display: flex; flex-wrap: wrap; gap: 6px; }
+.aviso-refuerzo .chip-alumno { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--borde); background: #fff; cursor: pointer; }
+.aviso-refuerzo .chip-alumno.off { opacity: .5; text-decoration: line-through; }
+.aviso-refuerzo .chip-alumno input { margin: 0; accent-color: var(--ia); }
+.prop-refuerzo { font-size: 12px; color: var(--ia); background: var(--ia-suave); border-radius: var(--radio); padding: 6px 8px; margin: 4px 0; }
