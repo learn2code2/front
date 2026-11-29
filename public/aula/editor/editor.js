@@ -320,15 +320,27 @@ async function seleccionarArt(id) {
   if (modoLienzo !== 'editor') alternarPrueba();
   refrescar(); iniciarPlayer();
 }
-/** Crea el nivel en el back (plantilla, lienzo en blanco o propuesta de la IA) y lo abre. */
-export async function anadirArtifact(tema, documento) {
+/**
+ * Crea el nivel en el back (plantilla, lienzo en blanco o propuesta de la IA) y lo abre.
+ * extra.despuesDe: id del nivel tras el que se coloca (un refuerzo va justo detrás del nivel fallado).
+ */
+export async function anadirArtifact(tema, documento, extra = null) {
   if (!tema) return avisar('Crea antes un tema en el menú del profe.');
   documento.id = uid('art');
-  const r = await intentar(() => back.crearArtifact(tema.id, documento));
+  const tras = extra?.despuesDe ? tema.artifacts.findIndex((a) => a.id === extra.despuesDe) : -1;
+  const posicion = tras >= 0 ? tras + 2 : null;
+  const r = await intentar(() => back.crearArtifact(tema.id, documento, posicion));
   if (!r) return;
   const { document, ...nodo } = r;
-  tema.artifacts.push({ ...nodo, document: abrible(document), progress: null, locked: false });
+  const nuevo = { ...nodo, document: abrible(document), progress: null, locked: false };
+  if (posicion) tema.artifacts.splice(posicion - 1, 0, nuevo); else tema.artifacts.push(nuevo);
+  tema.artifacts.forEach((a, i) => { a.position = i + 1; });
   seleccionarArt(r.id);
+  if (extra?.refuerzo) {
+    const sala = `${todosTemas().indexOf(tema) + 1}-${tema.artifacts.indexOf(nuevo) + 1}`;
+    clase.refuerzoCreado({ ...extra, artifact: { id: r.id, title: r.title }, salaNueva: sala });
+    cambiarPestana('clase');
+  }
 }
 
 function galeria(tema) {
@@ -440,7 +452,7 @@ function aceptarPropuesta(id = propuesta?.id) {
   propuesta = null;
   ia?.propuestaResuelta(p.id, 'aceptada');
   if (p.modo === 'editar') ejecutar('ai_edit', (d) => { Object.keys(d).forEach((k) => delete d[k]); Object.assign(d, p.doc, { id: doc().id }); });
-  else anadirArtifact(p.tema, p.doc);
+  else anadirArtifact(p.tema, p.doc, p.extra);
   iniciarPlayer();
 }
 function pintarPropuesta() {
@@ -1061,7 +1073,12 @@ ia = montarChat($('#chat'), {
 const clase = montarClase($('#clase'), {
   h,
   subjectId: asig ? subjectId : null,
-  crearRefuerzo: (texto) => { cambiarPestana('contenido'); ia.escribir(texto); },
+  crearRefuerzo: (texto, refuerzo = null) => {
+    cambiarPestana('contenido');
+    const tema = refuerzo ? buscarArt(refuerzo.despuesDe).tema : null;
+    if (!tema) return ia.escribir(texto);
+    ia.crear(tema, texto, refuerzo);
+  },
   abrirArtifact: (id) => { cambiarPestana('contenido'); if (id && buscarArt(id).art) seleccionarArt(id); },
 });
 function cambiarPestana(p) {

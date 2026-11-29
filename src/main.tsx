@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { StrictMode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowLeft, BookOpen, Home, Key } from 'pixelarticons/react'
@@ -22,7 +22,8 @@ import { DynamicMap } from './pages/DynamicMap.tsx'
 import { TeacherHome, TeacherSubject } from './pages/TeacherPage.tsx'
 import { storeAvatar, storedAvatar } from './services/avatarStore.ts'
 import { afterLogin } from './services/session.ts'
-import { ApiError, completeArtifact, getArtifact, getSubjectById, playErrorMessage, saveProgress, USE_MOCKS } from './services/worldApi.ts'
+import { ApiError, completeArtifact, getArtifact, getSubjectById, playErrorMessage, saveProgress, sendEvents, USE_MOCKS } from './services/worldApi.ts'
+import type { PlayerEvent } from './services/worldApi.ts'
 import './style.css'
 
 type Enter = (href: string, point: ScreenPoint | null) => void
@@ -42,6 +43,17 @@ function SubjectRoom({ subjectId, artifactId, topicTitle, label, avatarControl, 
   const [loaded, setLoaded] = useState<ArtifactDetail | { error: unknown } | null>(null)
   const [notice, setNotice] = useState('')
   const timer = useRef<number>(undefined)
+  const pendingEvents = useRef<PlayerEvent[]>([])
+  const eventsTimer = useRef<number>(undefined)
+  const flushEvents = useCallback(() => {
+    const batch = pendingEvents.current.splice(0, 50)
+    if (batch.length) void sendEvents(artifactId, batch).catch(() => undefined)
+    if (pendingEvents.current.length) flushEvents()
+  }, [artifactId])
+  useEffect(() => {
+    window.addEventListener('pagehide', flushEvents)
+    return () => { window.removeEventListener('pagehide', flushEvents); window.clearTimeout(eventsTimer.current); flushEvents() }
+  }, [flushEvents])
   // Una sola vez aunque StrictMode monte el efecto dos veces: dos PUT a la vez chocan en el back.
   const started = useRef(false)
   useEffect(() => {
@@ -65,6 +77,12 @@ function SubjectRoom({ subjectId, artifactId, topicTitle, label, avatarControl, 
     if (error instanceof ApiError && error.code === 'artifact_locked') return <Message title="Puesto bloqueado" text={playErrorMessage(error)} href={mapLink} />
     return <Message title="No se ha podido abrir el puesto" text={playErrorMessage(error)} href={mapLink} />
   }
+  // Los eventos del player se juntan y se envían cada poco (y al salir de la sala).
+  function event(playerEvent: PlayerEvent) {
+    pendingEvents.current.push(playerEvent)
+    window.clearTimeout(eventsTimer.current)
+    eventsTimer.current = window.setTimeout(flushEvents, 1500)
+  }
   function step(state: { screen: string; step: string | null }) {
     window.clearTimeout(timer.current)
     timer.current = window.setTimeout(() => void saveProgress(subjectId, artifactId, state).catch(() => undefined), 600)
@@ -79,7 +97,7 @@ function SubjectRoom({ subjectId, artifactId, topicTitle, label, avatarControl, 
   }
   const artifact: RoomArtifact = { id: loaded.id, title: loaded.title, topic: topicTitle, kind: loaded.kind, document: loaded.document }
   return <ArtifactRoom label={label} artifact={artifact} avatarControl={avatarControl} mapLink={mapLink}
-    onComplete={complete} onStep={step} notice={notice} />
+    onComplete={complete} onStep={step} onEvent={event} notice={notice} />
 }
 
 // Archipiélago de una asignatura (/w/:subjectId): sus topics son las islas y sus artifacts, los puestos.

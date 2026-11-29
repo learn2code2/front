@@ -234,6 +234,7 @@ export function montarChat(contenedor, api) {
       caja.className = `prop estado-${m.estado}`;
       caja.replaceChildren(...[
         h('div', { class: 'prop-titulo' }, p.modo === 'crear' ? `Nuevo artifact · «${p.doc.title}»` : 'Cambios propuestos'),
+        p.extra?.refuerzo ? h('div', { class: 'prop-refuerzo' }, `Refuerzo: irá justo después de la sala ${p.extra.sala} (opcional, no bloquea a nadie). Al añadirlo podrás avisar a ${p.extra.alumnos.length} alumno${p.extra.alumnos.length === 1 ? '' : 's'} que fallaron.`) : null,
         p.errores ? h('div', { class: 'prop-error' }, `⚠ Sigue con ${p.errores.length} error(es): ${p.errores[0]}`) : null,
         h('ul', {}, p.resumen.map((x) => h('li', {}, x))),
         m.estado === 'pendiente'
@@ -281,7 +282,7 @@ export function montarChat(contenedor, api) {
     return e;
   }
 
-  async function enviar(texto, { forzarCrear = false, tema = null } = {}) {
+  async function enviar(texto, { forzarCrear = false, tema = null, extra = null } = {}) {
     texto = texto.trim();
     if (!texto || ocupado) return;
     const msgs = historial();
@@ -303,7 +304,7 @@ export function montarChat(contenedor, api) {
         api.generarTema(temaUsado, texto);
       } else if (r.doc && r.accion !== 'responder') {
         const modo = r.accion === 'crear' || !documento ? 'crear' : 'editar';
-        m.propuesta = { modo, doc: r.doc, tema: temaUsado, errores: r.errores, uso: r.uso, resumen: resumenCambios(modo === 'editar' ? documento : null, r.doc) };
+        m.propuesta = { modo, doc: r.doc, tema: temaUsado, extra, errores: r.errores, uso: r.uso, resumen: resumenCambios(modo === 'editar' ? documento : null, r.doc) };
         m.estado = 'pendiente';
         m.propuesta.id = api.mostrarPropuesta(m.propuesta);
       } else if (r.errores) {
@@ -341,6 +342,6 @@ export function montarChat(contenedor, api) {
     /** Deja escrita una petición (p. ej. «Crear refuerzo» desde Mi clase) para que el profe la revise y la envíe. */
     escribir(texto) { entrada.value = texto; autoAlto(); entrada.focus(); entrada.setSelectionRange(texto.length, texto.length); },
     /** Crear un artifact nuevo en un tema (desde la galería). */
-    crear(tema, texto) { return enviar(texto, { forzarCrear: true, tema }); },
+    crear(tema, texto, extra = null) { return enviar(texto, { forzarCrear: true, tema, extra }); },
   };
 }
