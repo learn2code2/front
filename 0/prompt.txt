@@ -1,0 +1,36 @@
+http://localhost:5185/editor?subject=sub_demo
+en esta pagina [Image: image.png; ref=image_d6acb5c6-834a-4d22-b86f-80cbd4b83ec8]  deberia seguir la guia d estilo de los anteriores, perto sin romer nada solo cosnervando la guia de estilo pero no modfiqiues nada de funcionaldiades entindes? tipo esta parte tmbn la fuente que sea la misma k lo demas sbs que aqui no la sigue hazlo perfecto y sin romper nada
+
+<t3_context version="1">
+<context kind="image" id="image_d6acb5c6-834a-4d22-b86f-80cbd4b83ec8">
+name: image.png
+mimeType: image/png
+sizeBytes: 171311
+attachmentId: mcp-launch-7a99b3f4c2c1556742bb35f214cd6a10fbe8910a19375b534731ef1e1a147ecc-08282fd2-e06e-4f1e-8146-871a68eb7f20
+</context>
+</t3_context>
+
+[Attached image "image.png" is saved at: /home/amarualvina/.t3/userdata/attachments/mcp-launch-7a99b3f4c2c1556742bb35f214cd6a10fbe8910a19375b534731ef1e1a147ecc-08282fd2-e06e-4f1e-8146-871a68eb7f20.png]
+
+---
+
+en la 32nda imagen cuando le doy a salir me lleva  ala 1ra imagen esta buggg no debria ser asi, ademas no hay boton par atirar atras del menu de editar contenidos o asignatura, arreglalo e impelentalo, ademas estaria bien que en el editor se viera el fondo este k se ve en todos sabes arreglalo y mejoralo [Image: image.png; ref=image_1a9a9728-fa3f-449c-b448-9c8c7c39bab1]   y en la 3ra imagen esta un pcoo rota
+
+<t3_context version="1">
+<context kind="image" id="image_1a9a9728-fa3f-449c-b448-9c8c7c39bab1">
+name: image.png
+mimeType: image/png
+sizeBytes: 10399
+attachmentId: mcp-launch-7a99b3f4c2c1556742bb35f214cd6a10fbe8910a19375b534731ef1e1a147ecc-a8acb821-26f7-433e-ae4f-7012714b85eb
+</context>
+</t3_context>
+
+[Attached image "image.png" is saved at: /home/amarualvina/.t3/userdata/attachments/mcp-launch-7a99b3f4c2c1556742bb35f214cd6a10fbe8910a19375b534731ef1e1a147ecc-a659b13c-2365-4b11-9124-0c295f941961.png]
+
+[Attached image "image.png" is saved at: /home/amarualvina/.t3/userdata/attachments/mcp-launch-7a99b3f4c2c1556742bb35f214cd6a10fbe8910a19375b534731ef1e1a147ecc-a17cc474-7f46-4db9-803e-c12920b02760.png]
+
+[Attached image "image.png" is saved at: /home/amarualvina/.t3/userdata/attachments/mcp-launch-7a99b3f4c2c1556742bb35f214cd6a10fbe8910a19375b534731ef1e1a147ecc-a8acb821-26f7-433e-ae4f-7012714b85eb.png]
+
+---
+
+haz commit + push
