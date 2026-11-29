@@ -79,10 +79,11 @@ export function createTopicTools(ctx) {
   }
 
   // ---------- generate a topic ----------
-  function openGenerate(topic) { generationDialog({ topic }); }
+  /** opts: { prompt, auto } — from the chat: the teacher's request, and ask for the plan right away. */
+  function openGenerate(topic, opts = {}) { generationDialog({ topic, ...opts }); }
   function openNewTopic() { generationDialog({ topic: null }); }
 
-  function generationDialog({ topic }) {
+  function generationDialog({ topic, prompt: initialPrompt = '', auto = false }) {
     const state = { topic, plan: null, request: null };
     const body = h('div', { class: 'form-ia topic-gen' });
     const title = () => (state.topic ? `Generar con IA en «${state.topic.title}»` : 'Nuevo tema con IA');
@@ -101,6 +102,7 @@ export function createTopicTools(ctx) {
       const count = h('input', { type: 'number', min: 1, max: MAX_ARTIFACTS, value: state.request?.max_artifacts ?? 5 });
       const go = h('button', { class: 'ia' }, 'Proponer plan');
       if (state.request) prompt.value = state.request.prompt;
+      else if (initialPrompt) prompt.value = initialPrompt;
 
       go.onclick = async () => {
         const text = prompt.value.trim();
@@ -137,6 +139,7 @@ export function createTopicTools(ctx) {
           h('label', {}, 'Lenguaje de programación', language),
           h('label', {}, 'Máx. niveles', count)),
         h('div', { class: 'botones' }, go, h('span', { class: 'ayuda' }, 'Primero verás el plan y podrás cambiarlo.')));
+      if (auto && !state.request && state.topic && initialPrompt) go.click();
     }
 
     function planStep() {

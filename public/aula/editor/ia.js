@@ -68,10 +68,14 @@ Los contenidos son artifacts: DOCUMENTOS JSON (nunca HTML, CSS ni JavaScript) qu
 
 Responde SIEMPRE con este JSON:
 { "mensaje": texto corto para el chat (markdown limitado),
-  "accion": "responder" | "editar" | "crear",
-  "documento": el artifact completo si accion es "editar" o "crear"; null si es "responder" }
+  "accion": "responder" | "editar" | "crear" | "tema",
+  "documento": el artifact completo si accion es "editar" o "crear"; null si es "responder" o "tema" }
 - "editar": modifica el artifact actual. Conserva los ids y todo lo que el profe no pidió cambiar.
-- "crear": solo si el profe pide un artifact NUEVO. Será para el tema actual.
+- "crear": solo si el profe pide UN artifact NUEVO. Será para el tema actual.
+- "tema": si el profe pide VARIOS artifacts, todos los niveles de un tema o un tema entero (p. ej. «hazme todos
+  los artifacts del tema», «crea el tema de bucles con teoría y prácticas»). NO metas varios contenidos en un
+  solo artifact ni modifiques el actual: responde "tema" con documento null; el editor preparará un plan con un
+  artifact por parte. En "mensaje" di en una frase qué artifacts tendría el tema.
 - "responder": preguntas, opiniones o dudas, sin cambiar nada.
 - En "mensaje" explica en 1-3 frases qué has hecho o qué propones. No repitas el JSON.
 - Si te indican un objeto seleccionado, céntrate en él salvo que la petición diga otra cosa.
@@ -135,6 +139,7 @@ async function conversar({ historial, prompt, documento, seleccion, tema, forzar
     uso.entrada += r.uso.prompt_tokens ?? 0; uso.salida += r.uso.completion_tokens ?? 0; uso.llamadas++;
     let res;
     try { res = JSON.parse(r.texto); } catch { res = null; }
+    if (res?.accion === 'tema') return { mensaje: String(res.mensaje ?? ''), accion: 'tema', uso };
     const accion = ['editar', 'crear'].includes(res?.accion) ? res.accion : 'responder';
     if (res && accion === 'responder') return { mensaje: String(res.mensaje ?? ''), accion, uso };
     const errores = !res ? ['la respuesta no es JSON válido'] : !res.documento ? ['falta "documento"'] : validar(res.documento);
@@ -214,6 +219,11 @@ export function montarChat(contenedor, api) {
     const el = h('div', { class: 'msg ia' }, h('div', { class: 'msg-texto' }));
     el.firstChild.innerHTML = md(m.texto || (m.propuesta ? 'Aquí tienes mi propuesta.' : '…'));
     if (m.propuesta) el.append(tarjeta(m));
+    if (m.planTema) el.append(h('div', { class: 'prop' },
+      h('div', { class: 'prop-titulo' }, `Tema «${m.planTema.tema?.title ?? ''}»: varios niveles`),
+      h('div', { class: 'prop-botones' },
+        h('button', { class: 'mini ia', onclick: () => api.generarTema?.(m.planTema.tema, m.planTema.pedido) }, '✦ Preparar el plan del tema'),
+        h('span', { class: 'prop-vista' }, 'Un nivel por parte; el actual no se toca'))));
     return el;
   }
 
@@ -288,7 +298,10 @@ export function montarChat(contenedor, api) {
         (t) => { pensando.texto = t; pintarLista(); });
       msgs.splice(msgs.indexOf(pensando), 1);
       const m = { rol: 'ia', texto: r.mensaje };
-      if (r.doc && r.accion !== 'responder') {
+      if (r.accion === 'tema' && api.generarTema && temaUsado) {
+        m.planTema = { tema: temaUsado, pedido: texto };
+        api.generarTema(temaUsado, texto);
+      } else if (r.doc && r.accion !== 'responder') {
         const modo = r.accion === 'crear' || !documento ? 'crear' : 'editar';
         m.propuesta = { modo, doc: r.doc, tema: temaUsado, errores: r.errores, uso: r.uso, resumen: resumenCambios(modo === 'editar' ? documento : null, r.doc) };
         m.estado = 'pendiente';
