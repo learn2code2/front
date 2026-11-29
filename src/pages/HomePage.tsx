@@ -67,8 +67,8 @@ function StudentSubjects({ onUnauthorized }: { onUnauthorized: () => void }) {
 
 // Marco de la portada, con sesión o sin ella: el archipiélago de fondo a pantalla completa, la cabecera flotante (logo,
 // lo que toque en cada pantalla y el sonido) y la tarjeta de cartucho con el personaje, el título y su contenido.
-function TitleFrame({ avatar, actions, title, text, tags, children }: {
-  avatar: Avatar; actions?: ReactNode; title: string; text: string; tags?: string[]; children: ReactNode
+function TitleFrame({ avatar, actions, title, text, children }: {
+  avatar: Avatar; actions?: ReactNode; title: string; text: string; children: ReactNode
 }) {
   const [sound, setSound] = useState(soundEnabled)
   return <main className="title-screen">
@@ -94,7 +94,6 @@ function TitleFrame({ avatar, actions, title, text, tags, children }: {
         </div>
         <h1 id="join-title" tabIndex={-1}>{title}</h1>
         <p>{text}</p>
-        {tags && <ul className="title-tags">{tags.map((tag) => <li key={tag}>{tag}</li>)}</ul>}
       </div>
       <div className="title-access">{children}</div>
     </section>
@@ -134,8 +133,7 @@ function TitleScreen({ user, avatar, code, onUser, onCode }: {
     </form>}
   </>
   return <TitleFrame avatar={avatar} actions={actions} title="Entra a tu clase"
-    text="Aprende a programar paso a paso, con los temas y niveles que prepara tu profe. Si eres profe, entra para crear tus asignaturas."
-    tags={['Teoría y práctica', 'Un mapa por asignatura', 'Tu profe te guía']}>
+    text="Aprende a programar paso a paso, con los temas y niveles que prepara tu profe. Si eres profe, entra para crear tus asignaturas.">
     {code && <p className="title-pending"><Check aria-hidden="true" />
       <span>Entra como alumno y pasarás directo a la clase <strong>{code}</strong>.</span></p>}
     {user === 'error'
