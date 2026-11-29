@@ -10,9 +10,10 @@ import '@fontsource/jetbrains-mono/latin-400.css'
 import '@fontsource-variable/space-grotesk'
 import { AvatarEditor } from './components/AvatarEditor.tsx'
 import type { ScreenPoint } from './components/OverworldCanvas.tsx'
+import { defaultAvatar } from './game/avatar.ts'
 import type { Avatar } from './game/avatar.ts'
 import { artifactLock, worldStations } from './game/worldRules.ts'
-import type { ArtifactDetail, SubjectTree } from './types/db.ts'
+import type { ArtifactDetail, Role, SubjectTree } from './types/db.ts'
 import { ArtifactRoom } from './pages/ArtifactRoom.tsx'
 import { TeacherChat } from './components/TeacherChat.tsx'
 import type { RoomArtifact } from './pages/ArtifactRoom.tsx'
@@ -21,7 +22,7 @@ import { JoinPage } from './pages/JoinPage.tsx'
 import { DynamicMap } from './pages/DynamicMap.tsx'
 import { TeacherHome, TeacherSubject } from './pages/TeacherPage.tsx'
 import { storeAvatar, storedAvatar } from './services/avatarStore.ts'
-import { afterLogin } from './services/session.ts'
+import { afterLogin, me, onSessionChange } from './services/session.ts'
 import { ApiError, completeArtifact, getArtifact, getSubjectById, playErrorMessage, saveProgress, USE_MOCKS } from './services/worldApi.ts'
 import './style.css'
 
@@ -134,7 +135,13 @@ function App() {
   const subject = /^\/w\/(sub_[a-z0-9_]{1,64})(?:\/(art_[a-z0-9_]{1,64}))?\/?$/.exec(pathname)
   // Al volver de Auth0 el back lleva a /role (usuario nuevo) o a /home: se sigue donde se pidió el login.
   const returning = /^\/(?:role|home)\/?$/.test(pathname)
-  const avatarControl = <AvatarEditor avatar={avatar} onChange={(value) => { storeAvatar(value); setAvatar(value) }} />
+  // El Explorador (el control del personaje) es solo del alumno: al profe no se le enseña nunca y en el mapa
+  // se mueve con el personaje por defecto. Mientras no se sabe el rol (undefined) tampoco se pinta.
+  const [role, setRole] = useState<Role | null | undefined>(USE_MOCKS ? null : undefined)
+  const teacher = role === 'teacher'
+  const avatarControl = role === undefined || teacher ? null
+    : <AvatarEditor avatar={avatar} onChange={(value) => { storeAvatar(value); setAvatar(value) }} />
+  const shownAvatar = teacher ? defaultAvatar : avatar
   function navigate(href: string, replace = false) {
     if (replace) history.replaceState(null, '', href)
     else history.pushState(null, '', href)
@@ -156,6 +163,18 @@ function App() {
   useEffect(() => {
     if (returning) navigate(afterLogin(), true)
   }, [returning])
+
+  useEffect(() => {
+    if (USE_MOCKS) return
+    let alive = true
+    const load = () => void me().then((user) => { if (alive) setRole(user?.role ?? null) }, () => { if (alive) setRole(null) })
+    load()
+    const stop = onSessionChange(load)
+    return () => {
+      alive = false
+      stop()
+    }
+  }, [])
 
   useEffect(() => {
     function onHistory() {
@@ -221,7 +240,7 @@ function App() {
     : <Message title="Página no encontrada" text="Aquí no hay ningún archipiélago. Vuelve a la portada para entrar en el tuyo." action="Ir a la portada" />
   return <div className="game-shell" data-iris={iris ? iris.opening ? 'opening' : 'closing' : undefined}>
     <div className="game-frame" ref={frame} inert={Boolean(iris)}>
-    {subject ? <SubjectWorld key={route} subjectId={subject[1]} artifactId={subject[2]} avatar={avatar}
+    {subject ? <SubjectWorld key={route} subjectId={subject[1]} artifactId={subject[2]} avatar={shownAvatar}
       avatarControl={avatarControl} enter={enter} busy={Boolean(iris)} /> : <>
     <header className="site-header">
       <div className="header-inner">
