@@ -1,65 +1,18 @@
 import { pixelShape, rect } from '../components/PixelCanvas.tsx'
 import { drawAvatar } from './avatarArt.ts'
 import type { Avatar } from './avatar.ts'
+import type { Biome, BridgeStyle, SpriteId, WorldLayout } from './worldLayout.ts'
 
 type Point = [number, number]
 type Colorway = readonly [sand: string, cliff: string, grass: string, shade: string, light: string]
-export const mapWidth = 600
-export const mapHeight = 360
-// El atlas pinta también el mar de los márgenes para que el encuadre panorámico parezca una carta náutica.
-export const seaExtent = { left: -150, top: -60, right: 750, bottom: 420 }
-export const terrainWidth = seaExtent.right - seaExtent.left
-export const terrainHeight = seaExtent.bottom - seaExtent.top
-
 const amber: Colorway = ['#efd499', '#b87559', '#acbd68', '#829f63', '#d9d887']
 const moss: Colorway = ['#e3c996', '#a77e68', '#74aa85', '#538b75', '#a3c599']
 const violet: Colorway = ['#ead1a8', '#946771', '#a6a2c6', '#7d85ac', '#cec4e0']
-
-const islands: { x: number; y: number; shore: Point[]; color: Colorway; rooms: Point[]; pedestals: Point[]; grove: Point[] }[] = [
-  { x: 220, y: 58, color: amber,
-    shore: [[0, 41], [13, 41], [13, 23], [32, 23], [32, 13], [62, 13], [62, 2], [108, 2], [108, 10], [134, 10], [134, 22], [153, 22], [153, 63], [142, 63], [142, 79], [113, 79], [113, 88], [67, 88], [67, 81], [25, 81], [25, 72], [0, 72]],
-    rooms: [[55, 40], [115, 33], [68, 69]], pedestals: [[43, 55], [115, 46], [78, 81]],
-    grove: [[28, 53], [45, 26], [139, 45], [115, 69]] },
-  { x: 65, y: 195, color: moss,
-    shore: [[0, 36], [18, 36], [18, 22], [29, 22], [29, 11], [67, 11], [67, 0], [115, 0], [115, 11], [145, 11], [145, 39], [156, 39], [156, 64], [137, 64], [137, 83], [103, 83], [103, 94], [46, 94], [46, 81], [16, 81], [16, 65], [0, 65]],
-    rooms: [[37, 43], [76, 69], [117, 36]], pedestals: [[38, 56], [80, 82], [119, 53]],
-    grove: [[25, 66], [58, 32], [98, 17], [127, 66], [59, 86]] },
-  { x: 370, y: 190, color: violet,
-    shore: [[0, 33], [15, 33], [15, 18], [33, 18], [33, 10], [63, 10], [63, 0], [112, 0], [112, 13], [135, 13], [135, 23], [153, 23], [153, 63], [140, 63], [140, 78], [112, 78], [112, 91], [64, 91], [64, 84], [38, 84], [38, 70], [11, 70], [11, 57], [0, 57]],
-    rooms: [[40, 43], [79, 65], [116, 29]], pedestals: [[43, 57], [80, 78], [116, 43]],
-    grove: [[22, 65], [56, 27], [85, 17], [125, 58], [106, 76]] },
-]
-
-export const nodes = Object.fromEntries(islands.flatMap(({ x, y, pedestals }, i) =>
-  pedestals.map(([a, b], j) => [`${i + 1}-${j + 1}`, { x: x + a, y: y + b }])))
-export const islandLabels = islands.map(({ x, y, shore }) => ({
-  x: x + Math.round(Math.max(...shore.map(([a]) => a)) / 2),
-  y: y + Math.max(...shore.map(([, b]) => b)) + 16,
-}))
-export const islandBounds = islands.map(({ x, y, shore }, i) => ({
-  left: x - 2,
-  right: x + Math.max(...shore.map(([a]) => a)) + 2,
-  top: y - 16,
-  bottom: islandLabels[i].y + 14,
-}))
-const bridges: { between: [string, string]; ends: [Point, Point]; style: 'lights' | 'walkway' | 'cable' }[] = [
-  { between: ['1', '2'], ends: [[255, 132], [185, 213]], style: 'lights' },
-  { between: ['1', '3'], ends: [[342, 131], [403, 213]], style: 'walkway' },
-  { between: ['2', '3'], ends: [[207, 253], [383, 245]], style: 'cable' },
-]
-
-export function stationPosition(id: string) {
-  const { x, y } = nodes[id]
-  return { x: x - 18, y: y + 3 }
-}
-
-export function routePoints(from: string, to: string) {
-  const [a] = from.split('-')
-  const [b] = to.split('-')
-  const bridge = a === b ? undefined : bridges.find(({ between }) => between.includes(a) && between.includes(b))
-  const turns = bridge ? (bridge.between[0] === a ? bridge.ends : [...bridge.ends].reverse()) : []
-  return [stationPosition(from), ...turns.map(([x, y]) => ({ x, y })), stationPosition(to)]
-}
+const coral: Colorway = ['#f0d2ae', '#a8655c', '#cf9a86', '#a9726d', '#ecbfa6']
+const slate: Colorway = ['#ddd3bb', '#7c7885', '#8fa8a4', '#69838a', '#bccfc5']
+const biomes: Record<Biome, Colorway> = { amber, moss, violet, coral, slate }
+/** Banderín de cada bioma, el mismo tono que el rótulo de la isla. */
+const pennants: Record<Biome, string> = { amber: '#e4ab5e', moss: '#bee39e', violet: '#d5b6ea', coral: '#f2a48c', slate: '#b9d2d4' }
 
 function segment([ax, ay]: Point, [bx, by]: Point, step: number, draw: (x: number, y: number) => void) {
   const count = Math.ceil(Math.hypot(bx - ax, by - ay) / step)
@@ -558,10 +511,26 @@ const monuments: { rows: readonly string[]; palette: Record<string, string>; at:
   ],
 ]
 
-function lleidaMonument(ctx: CanvasRenderingContext2D, x: number, y: number, monument: typeof monuments[number][number], color: Colorway) {
-  const { rows, palette, at: [dx, dy], shadow: [sx, sy, w, h] } = monument
-  rect(ctx, color[3], x + sx, y + sy, w, h)
-  drawSprite(ctx, x + dx, y + dy, rows, palette)
+// Cada sprite del generador apunta a un monumento de Lleida o a una de las casas dibujadas con site().
+const buildingArt: Record<SpriteId, typeof monuments[number][number] | number> = {
+  indibil: monuments[0][0], pagesos: monuments[0][1], 'seu-vella': monuments[0][2],
+  paeria: monuments[1][0], carrer: monuments[1][1], gardeny: monuments[1][2],
+  templete: monuments[2][0], retaule: monuments[2][1], torre: monuments[2][2],
+  biblioteca: 0, taller: 1, faro: 2,
+}
+
+/** Edificio centrado en x con la última fila de píxeles justo encima de base. */
+function drawBuilding(ctx: CanvasRenderingContext2D, sprite: SpriteId, x: number, base: number, color: Colorway) {
+  const art = buildingArt[sprite]
+  if (typeof art === 'number') {
+    site(ctx, x, base - (art === 2 ? 2 : 1), art, color)
+    return
+  }
+  const { rows, palette, at: [dx, dy], shadow: [sx, sy, w, h] } = art
+  const left = x - (rows[0].length >> 1)
+  const top = base - rows.length
+  rect(ctx, color[3], left + sx - dx, top + sy - dy, w, h)
+  drawSprite(ctx, left, top, rows, palette)
 }
 
 function site(ctx: CanvasRenderingContext2D, x: number, y: number, kind: number, color: Colorway) {
@@ -586,8 +555,8 @@ function site(ctx: CanvasRenderingContext2D, x: number, y: number, kind: number,
   }
 }
 
-// Pont de les llums (1-2), passarel·la de fusta (1-3) y pont de la Universitat (2-3)
-function drawBridge(ctx: CanvasRenderingContext2D, { ends: [a, b], style }: typeof bridges[number]) {
+// Pont de les llums, passarel·la de fusta y pont de la Universitat
+function drawBridge(ctx: CanvasRenderingContext2D, { ends: [a, b], style }: { ends: [Point, Point]; style: BridgeStyle }) {
   const pass = (draw: (x: number, y: number, i: number) => void) => {
     let step = 0
     segment(a, b, 4, (x, y) => draw(x, y, step++))
@@ -713,55 +682,36 @@ function rocks(ctx: CanvasRenderingContext2D, x: number, y: number) {
   rect(ctx, chart.foam, x - 9, y + 4, 27, 1)
 }
 
-function drawChartProps(ctx: CanvasRenderingContext2D) {
-  compassRose(ctx, -92, 92)
-  islet(ctx, -58, 240, amber[0], amber[1], true)
-  islet(ctx, 686, 136, moss[0], moss[1], true)
-  rocks(ctx, 694, 268)
-  rocks(ctx, 636, 314)
+function drawLand(ctx: CanvasRenderingContext2D, x: number, y: number, shore: Point[], color: Colorway) {
+  const [sand, cliff, grass] = color
+  for (const [shift, fill] of [[12, '#204d5e'], [9, '#397880'], [5, cliff], [0, sand]] as const) {
+    pixelShape(ctx, fill, shore.map(([a, b]) => [a + x, b + y + shift]))
+  }
+  pixelShape(ctx, grass, shore.map(([a, b]) => [x + 7 + Math.round(a * .90), y + 6 + Math.round(b * .85)]))
 }
 
-export function drawTerrain(ctx: CanvasRenderingContext2D) {
-  ctx.save()
-  ctx.translate(-seaExtent.left, -seaExtent.top)
-  drawChartProps(ctx)
-  for (const bridge of bridges) drawBridge(ctx, bridge)
-  islands.forEach(({ x, y, shore, color, rooms, pedestals, grove }, index) => {
-    const [sand, cliff, grass, shade, light] = color
-    for (const [shift, fill] of [[12, '#204d5e'], [9, '#397880'], [5, cliff], [0, sand]] as const) {
-      pixelShape(ctx, fill, shore.map(([a, b]) => [a + x, b + y + shift]))
-    }
-    pixelShape(ctx, grass, shore.map(([a, b]) => [x + 7 + Math.round(a * .90), y + 6 + Math.round(b * .85)]))
-    for (const [[a, b], [c, d]] of [[pedestals[0], pedestals[1]], [pedestals[1], pedestals[2]], [pedestals[2], pedestals[0]]]) {
-      segment([x + a, y + b], [x + c, y + d], 5, (u, v) => rect(ctx, '#ead395', u, v, 3, 2))
-    }
-    for (const [a, b] of pedestals) {
-      rect(ctx, shade, x + a - 11, y + b - 4, 22, 9)
-      rect(ctx, sand, x + a - 10, y + b - 6, 20, 9)
-    }
-    for (const [a, b] of grove) {
-      rect(ctx, light, x + a + 8, y + b + 4, 2, 2)
-      rect(ctx, shade, x + a - 11, y + b + 6, 5, 1)
-      foliage(ctx, x + a, y + b, color, index !== 0)
-    }
-    rooms.forEach(([a, b], kind) => {
-      const monument = monuments[index]?.[kind]
-      if (monument) lleidaMonument(ctx, x + a, y + b - 6, monument, color)
-      else site(ctx, x + a, y + b - 6, kind, color)
-    })
-  })
-  ctx.restore()
+const drawPath = (ctx: CanvasRenderingContext2D, a: Point, b: Point) => segment(a, b, 5, (u, v) => rect(ctx, '#ead395', u, v, 3, 2))
+
+function drawPedestalBase(ctx: CanvasRenderingContext2D, x: number, y: number, color: Colorway) {
+  rect(ctx, color[3], x - 11, y - 4, 22, 9)
+  rect(ctx, color[0], x - 10, y - 6, 20, 9)
 }
 
-function drawBoat(ctx: CanvasRenderingContext2D, time: number) {
+function drawGrove(ctx: CanvasRenderingContext2D, x: number, y: number, color: Colorway, pine: boolean) {
+  rect(ctx, color[4], x + 8, y + 4, 2, 2)
+  rect(ctx, color[3], x - 11, y + 6, 5, 1)
+  foliage(ctx, x, y, color, pine)
+}
+
+function drawBoat(ctx: CanvasRenderingContext2D, time: number, { x: cx, y: cy, rx, ry }: { x: number; y: number; rx: number; ry: number }) {
   const angle = time * Math.PI * 2 / 38000
-  const x = Math.round(297 + Math.sin(angle) * 53)
-  const y = Math.round(311 - Math.cos(angle) * 13 + Math.sin(time / 630))
+  const x = Math.round(cx + Math.sin(angle) * rx)
+  const y = Math.round(cy - Math.cos(angle) * ry + Math.sin(time / 630))
   const facing = Math.cos(angle) < 0 ? -1 : 1
   for (let i = 1; i <= 4; i++) {
     const lag = i * .067
-    const wakeX = 297 + Math.sin(angle - lag) * 53 - facing * 11
-    const wakeY = 311 - Math.cos(angle - lag) * 13 + i % 2
+    const wakeX = cx + Math.sin(angle - lag) * rx - facing * 11
+    const wakeY = cy - Math.cos(angle - lag) * ry + i % 2
     rect(ctx, i < 3 ? '#659096' : '#3d6f78', wakeX - i, wakeY, 3 + i * 2, 1)
   }
   ctx.save()
@@ -777,21 +727,66 @@ function drawBoat(ctx: CanvasRenderingContext2D, time: number) {
   ctx.restore()
 }
 
-export function drawOverworld(ctx: CanvasRenderingContext2D, terrain: HTMLCanvasElement, avatar: Avatar,
+function drawPennant(ctx: CanvasRenderingContext2D, x: number, y: number, color: string, time: number, i: number) {
+  const flap = (Math.floor(time / 160) + i) % 3
+  rect(ctx, '#334549', x, y - 12, 1, 12)
+  rect(ctx, color, x + 1, y - 12, 6 - flap, 2)
+  rect(ctx, color, x + 3, y - 10, 3 - flap, 1)
+}
+
+// Archipiélago generado (worldLayout.ts): cada pieza colocada por el layout.
+export const layoutTerrainSize = (layout: WorldLayout) => ({
+  width: layout.extent.right - layout.extent.left, height: layout.extent.bottom - layout.extent.top,
+})
+
+export function drawLayoutTerrain(ctx: CanvasRenderingContext2D, layout: WorldLayout) {
+  ctx.save()
+  ctx.translate(-layout.extent.left, -layout.extent.top)
+  for (const { kind, x, y, biome } of layout.props) {
+    if (kind === 'compass') compassRose(ctx, x, y)
+    else if (kind === 'islet') islet(ctx, x, y, biomes[biome][0], biomes[biome][1], true)
+    else rocks(ctx, x, y)
+  }
+  for (const { ends: [a, b], style } of layout.bridges) drawBridge(ctx, { ends: [[a.x, a.y], [b.x, b.y]], style })
+  const crossings = layout.bridges.map(({ ends: [a, b] }) => `${a.x},${a.y}:${b.x},${b.y}`)
+  layout.islands.forEach(({ x, y, shore, biome, grove }, index) => {
+    const color = biomes[biome]
+    const nodes = layout.nodes.filter((node) => node.island === index)
+    const ids = new Set(nodes.map(({ id }) => id))
+    drawLand(ctx, x, y, shore, color)
+    // Caminos: cada tramo una vez y nunca el del puente, que va sobre el agua. El tramo de la otra orilla se
+    // tapa al pintar aquella isla, que lo vuelve a dibujar encima.
+    const drawn = new Set<string>()
+    for (const { from, points } of layout.edges) {
+      if (!ids.has(from)) continue
+      points.slice(1).forEach((b, i) => {
+        const a = points[i]
+        const key = [`${a.x},${a.y}`, `${b.x},${b.y}`].sort().join(':')
+        if (drawn.has(key) || crossings.includes(`${a.x},${a.y}:${b.x},${b.y}`) || crossings.includes(`${b.x},${b.y}:${a.x},${a.y}`)) return
+        drawn.add(key)
+        drawPath(ctx, [a.x, a.y], [b.x, b.y])
+      })
+    }
+    for (const { pedestal } of nodes) drawPedestalBase(ctx, pedestal.x, pedestal.y, color)
+    const pine = biome !== 'amber' && biome !== 'coral'
+    for (const tree of grove) drawGrove(ctx, tree.x, tree.y, color, pine)
+    for (const { building } of [...nodes].sort((a, b) => (a.building?.base ?? 0) - (b.building?.base ?? 0))) {
+      if (building) drawBuilding(ctx, building.sprite, building.x, building.base, color)
+    }
+  })
+  ctx.restore()
+}
+
+export function drawLayoutOverworld(ctx: CanvasRenderingContext2D, terrain: HTMLCanvasElement, layout: WorldLayout, avatar: Avatar,
   position: { x: number; y: number; direction: number; frame: number },
   { width, height, originX, originY }: { width: number; height: number; originX: number; originY: number }, time: number,
 ) {
   ctx.save()
   ctx.translate(originX, originY)
   drawSea(ctx, -originX, -originY, width, height, time)
-  drawBoat(ctx, time)
-  ctx.drawImage(terrain, seaExtent.left, seaExtent.top)
-  for (const [i, [x, y, color]] of ([[357, 105, '#e4ab5e'], [164, 209, '#bee39e'], [493, 205, '#d5b6ea']] as const).entries()) {
-    const flap = (Math.floor(time / 160) + i) % 3
-    rect(ctx, '#334549', x, y - 12, 1, 12)
-    rect(ctx, color, x + 1, y - 12, 6 - flap, 2)
-    rect(ctx, color, x + 3, y - 10, 3 - flap, 1)
-  }
+  drawBoat(ctx, time, layout.boat)
+  ctx.drawImage(terrain, layout.extent.left, layout.extent.top)
+  layout.islands.forEach(({ flag, biome }, i) => flag && drawPennant(ctx, flag.x, flag.y, pennants[biome], time, i))
   drawAvatar(ctx, avatar, position.x, position.y, position.direction, position.frame)
   ctx.restore()
 }

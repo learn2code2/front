@@ -1,0 +1,77 @@
+/* Portada (/), entrada por código (/join) y login. Estética de cartucho: bordes de 2px, sombra dura de 4px
+   y la paleta del juego. */
+.join-page { display: grid; justify-items: center; align-content: start; padding-top: clamp(24px, 7vh, 72px) }
+.join-cartridge {
+  width: min(100%, 560px); display: grid; gap: 18px; padding: 14px 14px 20px;
+  background: var(--sea); color: var(--desk); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink);
+}
+.join-cartridge :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px }
+.join-label { padding: 16px 16px 18px; background: var(--desk); color: var(--ink); border: 2px solid var(--ink) }
+.join-eyebrow { display: flex; align-items: center; gap: 7px; font: 11px var(--display); letter-spacing: .04em; color: var(--sea) }
+.join-eyebrow svg { width: 16px; height: 16px }
+.join-label h1 { margin-top: 10px; font-size: clamp(26px, 4vw, 38px); outline: none }
+.join-label p { margin-top: 8px; color: #3f5157; font-size: 14px }
+.join-form { display: grid; gap: 8px; padding-inline: 2px }
+.join-form label { font: 11px var(--display); letter-spacing: .06em; color: var(--signal) }
+.join-form input {
+  width: 100%; min-height: 56px; padding: 8px 14px; background: var(--ink); color: var(--signal);
+  border: 2px solid var(--ink); box-shadow: inset 0 0 0 2px #2c5a67;
+  font: 700 clamp(22px, 5vw, 28px) var(--mono); letter-spacing: .12em; text-transform: uppercase;
+}
+.join-form input::placeholder { color: #4f7480; letter-spacing: .12em }
+.join-form input[aria-invalid="true"] { box-shadow: inset 0 0 0 2px #e0876e }
+.join-form input:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px }
+.join-form input.shake { animation: join-shake .36s steps(6) }
+@keyframes join-shake {
+  0%, 100% { translate: 0 }
+  20%, 60% { translate: -8px 0 }
+  40%, 80% { translate: 8px 0 }
+}
+@media (prefers-reduced-motion: reduce) { .join-form input.shake { animation: none } }
+.join-error:empty { display: none }
+.join-error { margin: 0; padding: 8px 10px; background: #4a2f33; color: #ffd8c9; border-left: 4px solid #e0876e; font: 600 13px/1.4 var(--heading) }
+.join-submit {
+  min-height: 52px; margin-top: 4px; padding: 0 16px; background: var(--signal); color: var(--ink);
+  border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); font: 700 17px var(--heading);
+}
+.join-submit:hover:not(:disabled) { background: #ecfaa9 }
+.join-submit:active:not(:disabled) { translate: 2px 2px; box-shadow: 2px 2px 0 var(--ink) }
+.join-submit:disabled { opacity: 1; cursor: progress; background: #a9bd6a }
+.join-extra { display: grid; gap: 8px; padding-top: 14px; border-top: 2px dashed #3b6874 }
+.join-dev { font: 10px var(--display); letter-spacing: .05em; color: var(--mint) }
+.join-codes { display: flex; flex-wrap: wrap; gap: 10px }
+.join-chip {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 12px;
+  background: var(--desk); color: var(--ink); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink);
+  font: 700 14px var(--mono); letter-spacing: .05em;
+}
+.join-chip svg { width: 16px; height: 16px }
+.join-last { justify-self: start; font-family: var(--heading); letter-spacing: 0 }
+.join-last strong { font-family: var(--mono) }
+.join-chip:hover:not(:disabled) { background: #f5f2e3 }
+.join-chip:active:not(:disabled) { translate: 2px 2px; box-shadow: 2px 2px 0 var(--ink) }
+
+/* Sesión antes del código: login demo / Auth0, elegir rol y quién ha entrado. */
+.join-session-text { margin: 0; color: var(--desk); font: 600 14px/1.45 var(--heading) }
+.join-submit { display: inline-flex; align-items: center; justify-content: center; gap: 8px }
+.join-submit svg { width: 18px; height: 18px }
+.join-link { text-decoration: none }
+.join-wide { justify-content: center; font-family: var(--heading); letter-spacing: 0 }
+.join-login { font-family: var(--heading); letter-spacing: 0 }
+.join-who { display: flex; align-items: center; gap: 8px; margin: -6px 2px 0; color: var(--mint); font: 600 13px var(--heading) }
+.join-who svg { width: 16px; height: 16px }
+.join-who button { margin-left: auto; padding: 2px 4px; background: none; border: 0; color: var(--signal); font: 600 13px var(--heading); text-decoration: underline }
+
+/* Archipiélagos del alumno. */
+.join-form-title { font: 11px var(--display); letter-spacing: .06em; color: var(--signal) }
+.join-subjects { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none }
+.join-subject {
+  display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 9px 12px;
+  background: var(--desk); color: var(--ink); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink);
+}
+.join-subject:hover { background: #f5f2e3 }
+.join-subject:active { translate: 2px 2px; box-shadow: 2px 2px 0 var(--ink) }
+.join-subject > span { display: grid; gap: 2px; min-width: 0; margin-right: auto }
+.join-subject strong { font: 700 16px/1.2 var(--heading) }
+.join-subject small { font: 12px/1.35 var(--heading); color: #48605f }
+.join-subject svg { width: 20px; height: 20px; color: var(--sea) }

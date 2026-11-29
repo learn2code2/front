@@ -5,7 +5,7 @@ import { CATALOGO, FAMILIAS, LAYOUTS, FORMATO, propsDe, objetoNuevo, esInteracti
 import { validar } from '../schema/validar.js';
 import { estadoPantalla } from '../schema/estado.js';
 import { PLANTILLAS } from '../examples/index.js';
-import { cargarDatos, guardarDatos, semilla, cargarPlantilla, leerMundo, CLAVE } from '../datos.js';
+import * as back from '../datos.js';
 import { montarChat } from './ia.js';
 import { campoEspecial, AVANZADAS } from './campos.js';
 import { ejecutarPython, entradasDe, soloEntradas, pasosDesdeTraza } from '../player/runner.js';
@@ -29,19 +29,121 @@ export const ICONOS = {
   stack: '☰', trace_table: '▤', choice: '◉', blank: '▭', parsons: '⇅', find_bug: '🐞', flashcard: '🃏', control: '🎛', simulation: '⇄', deck: '🗂',
 };
 const uid = (p) => `${p}_${Math.random().toString(36).slice(2, 8)}`;
-// Datos compartidos con el juego (public/aula/datos.js): temas, artifacts y estaciones del mapa.
-let datos = await cargarDatos();
-let guardarTimer;
-const guardar = () => { clearTimeout(guardarTimer); guardarTimer = setTimeout(() => guardarDatos(datos), 300); };
+// ---------- acceso ----------
+// El editor guarda en el back: hace falta una sesión de profe. Sin ella se tapa todo con el login.
+async function acceso() {
+  const inicial = await back.sesion().catch(() => undefined);
+  if (inicial?.role === 'teacher') return inicial;
+  return new Promise((resolver) => {
+    const caja = h('section', { class: 'acceso', 'aria-labelledby': 'acceso-titulo' });
+    document.body.append(caja);
+    const intentar = async (fn) => {
+      try { const u = await fn(); if (u?.role === 'teacher') { caja.remove(); resolver(u); } else pintar(u); }
+      catch (e) { pintar(null, e.message); }
+    };
+    const pintar = (u, error = '') => {
+      let partes;
+      if (u === undefined) partes = [h('p', { class: 'aviso-acceso' }, 'No hay conexión con el servidor.'), h('button', { class: 'primario', onclick: () => intentar(back.sesion) }, 'Reintentar')];
+      else if (!u) partes = [
+        h('button', { class: 'primario', onclick: () => intentar(() => back.loginDemo(back.DEMO_PROFE)) }, 'Entrar como profe demo'),
+        h('button', { onclick: async () => { const motivo = await back.loginAuth0(); if (motivo) pintar(u, motivo); } }, 'Entrar con Auth0')];
+      else if (!u.role) partes = [h('p', {}, `Hola, ${u.name}. Esta cuenta todavía no tiene rol.`),
+        h('button', { class: 'primario', onclick: () => intentar(() => back.elegirRol('teacher')) }, 'Soy profe'),
+        h('a', { href: '/', target: '_top' }, 'Soy alumno: ir a jugar')];
+      else partes = [h('p', { class: 'aviso-acceso' }, `Has entrado como alumno (${u.name}). El editor es solo para profes: entra con una cuenta de profe.`),
+        h('button', { class: 'primario', onclick: async () => { await back.salir(); pintar(null); } }, 'Cambiar de cuenta'),
+        h('a', { href: '/', target: '_top' }, 'Ir a jugar')];
+      caja.replaceChildren(h('div', { class: 'acceso-caja' },
+        h('strong', { class: 'acceso-marca' }, 'Editor de contenidos'),
+        h('h1', { id: 'acceso-titulo' }, 'Entra como profe'),
+        h('p', { class: 'ayuda' }, 'El contenido de cada nivel se guarda en el servidor. Cada tema es una isla del archipiélago de tus alumnos y cada nivel, un puesto.'),
+        h('div', { class: 'acceso-botones' }, partes),
+        error && h('p', { class: 'error-api', role: 'alert' }, error)));
+    };
+    pintar(inicial);
+  });
+}
+const usuario = await acceso();
 
-const todosTemas = () => datos.subjects.flatMap((s) => s.topics);
+// El editor abre un nivel de una asignatura: ?subject=sub_…&artifact=art_… (lo pone el menú del profe).
+// El árbol (temas y niveles, sin document) es el de GET /subjects/{id}; el document de cada nivel se pide
+// al abrirlo (GET /artifacts/{id}) y se guarda en el propio nodo del árbol.
+const parametros = new URLSearchParams(location.search);
+const subjectId = parametros.get('subject');
+let asig = null;
+let errorCarga = '';
+if (!subjectId) errorCarga = 'Abre el editor desde el menú del profe: elige un nivel y pulsa «Editar contenido».';
+else try { asig = await back.asignatura(subjectId); } catch (e) { errorCarga = e.message; }
+
+// Guardado del documento: con debounce, un PUT por artifact cambiado. El deshacer sigue siendo local.
+const pendientes = new Map(); // id → artifact con cambios sin guardar
+let guardarTimer;
+let guardando = false;
+let errorGuardado = '';
+function guardar(a = art()) {
+  if (!a) return;
+  pendientes.set(a.id, a);
+  clearTimeout(guardarTimer); guardarTimer = setTimeout(volcar, 800);
+  pintarGuardado();
+}
+async function volcar() {
+  clearTimeout(guardarTimer);
+  if (guardando || !pendientes.size) return;
+  guardando = true; errorGuardado = ''; pintarGuardado();
+  const lote = [...pendientes.values()];
+  pendientes.clear();
+  for (const a of lote) {
+    try { const r = await back.guardarArtifact(a.id, a.document); a.title = r.title; a.kind = r.kind; }
+    catch (e) { errorGuardado = e.message; if (!pendientes.has(a.id)) pendientes.set(a.id, a); }
+  }
+  guardando = false; pintarGuardado();
+  if (pendientes.size && !errorGuardado) volcar();
+}
+function pintarGuardado() {
+  const el = $('#guardado');
+  const [clase, texto] = errorGuardado && !guardando ? ['error', '⚠ Error al guardar'] : guardando || pendientes.size ? ['guardando', 'Guardando…'] : ['ok', '✓ Guardado'];
+  el.className = `guardado ${clase}`; el.textContent = texto;
+  el.title = errorGuardado ? `${errorGuardado} Clic para reintentar.` : 'Los cambios se guardan solos en el servidor';
+}
+addEventListener('beforeunload', (e) => { if (pendientes.size || guardando) { volcar(); e.preventDefault(); } });
+
+// Avisos de errores del back (422 legibles, sin conexión…) sin bloquear el editor.
+function avisar(texto) {
+  const el = h('div', { class: 'aviso-api', role: 'alert' }, texto);
+  document.body.append(el);
+  setTimeout(() => el.remove(), 6000);
+}
+async function intentar(fn) { try { return await fn(); } catch (e) { avisar(e.message); return null; } }
+
+const todosTemas = () => asig?.topics ?? [];
 const buscarArt = (id) => {
   for (const t of todosTemas()) { const a = t.artifacts.find((x) => x.id === id); if (a) return { tema: t, art: a }; }
   return {};
 };
+// Un document sin pantallas (el back crea así los niveles sin plantilla) se abre con una pantalla con el título.
+function abrible(d) {
+  if (!d.screens?.length) d.screens = [{ id: 's1', layout: 'simple', objects: [{ id: 'h1', type: 'title', zone: 'main', content: d.title }], steps: [], rules: [] }];
+  return d;
+}
+/** Pide el document del nivel si todavía no lo tiene. */
+async function cargarDoc(id) {
+  const a = buscarArt(id).art;
+  if (!a || a.document) return a;
+  const r = await back.artifact(id);
+  a.document = abrible(r.document);
+  return a;
+}
+// La URL de la página (fuera del iframe) dice qué nivel está abierto: recargar vuelve a él.
+function recordarNivel(id) {
+  try { top.history.replaceState(null, '', `/editor?subject=${encodeURIComponent(subjectId)}&artifact=${encodeURIComponent(id)}`); } catch { /* sin acceso a la página */ }
+}
 
 // ---------- estado del editor ----------
-let artId = todosTemas()[0]?.artifacts[0]?.id ?? null;
+let artId = parametros.get('artifact') ?? todosTemas()[0]?.artifacts[0]?.id ?? null;
+if (artId && asig) {
+  try { if (!(await cargarDoc(artId))) { errorCarga = 'Ese nivel ya no está en la asignatura: elige otro.'; artId = null; } }
+  catch (e) { errorCarga = e.message; artId = null; }
+}
 let pi = 0; // pantalla
 let paso = 0; // 0 = estado inicial (modo grabación)
 let objSel = null;
@@ -161,94 +263,66 @@ function refrescar({ inspector = true } = {}) {
   if (modoLienzo === 'editor') sincronizarPlayer();
 }
 
+// Panel izquierdo: la asignatura y sus niveles por isla, para cambiar de nivel sin salir del editor.
+// Crear, ordenar, mover y borrar temas y niveles (y sus prerrequisitos) se hace en el menú del profe.
 function pintarArbol() {
   const raiz = $('#arbol');
-  raiz.replaceChildren(...datos.subjects.map((s) => h('div', { class: 'asig' },
-    h('div', { class: 'asig-cab' }, h('span', {}, '📚'), h('span', { class: 'nombre' }, s.title),
-      h('button', { class: 'mini', title: 'Renombrar asignatura', onclick: () => renombrar(s) }, '✎')),
-    h('div', { class: 'codigo-union', title: 'Los alumnos se unen con este código' }, `Código: ${s.join_code}`),
-    h('button', { class: 'btn-mapa', onclick: () => panelMapa() }, '🗺 Mapa del juego', h('small', {}, `${Object.keys(s.estaciones ?? {}).length} estaciones con contenido`)),
-    s.topics.map((t, ti) => h('div', { class: 'tema' },
-      h('div', { class: 'fila fila-tema' }, h('span', { class: 'nombre' }, t.title), h('span', { class: 'acc' },
-        h('button', { title: 'Subir', onclick: () => mover(s.topics, ti, -1) }, '↑'),
-        h('button', { title: 'Renombrar', onclick: () => renombrar(t) }, '✎'),
-        h('button', { title: 'Borrar tema', onclick: () => { if (confirm(`¿Borrar el tema «${t.title}» y sus artifacts?`)) { s.topics.splice(ti, 1); guardar(); refrescar(); } } }, '🗑'))),
-      t.artifacts.map((a, ai) => h('div', { class: `fila fila-art ${a.id === artId ? 'sel' : ''}`, onclick: () => seleccionarArt(a.id) },
-        h('span', { class: 'nombre', title: a.title }, a.title),
-        ...Object.entries(s.estaciones ?? {}).filter(([, id]) => id === a.id).map(([sala]) => h('span', { class: 'chip estacion', title: `Aparece en la estación ${sala} del mapa` }, `📍${sala}`)),
-        h('span', { class: `chip ${a.kind}` }, a.kind === 'theory' ? 'teoría' : 'práctica'),
-        h('span', { class: 'acc' },
-          h('button', { title: 'Subir', onclick: (e) => { e.stopPropagation(); mover(t.artifacts, ai, -1); } }, '↑'),
-          h('button', { title: 'Duplicar', onclick: (e) => { e.stopPropagation(); duplicarArt(t, a); } }, '⧉'),
-          h('button', { title: 'Borrar', onclick: (e) => { e.stopPropagation(); borrarArt(t, ai); } }, '🗑')))),
-      h('div', { class: 'anadir', onclick: () => galeria(t) }, '+ Artifact'))),
-    h('div', { class: 'anadir', style: 'padding-left:6px', onclick: () => { const n = prompt('Nombre del tema'); if (n) { s.topics.push({ id: uid('top'), title: n, artifacts: [] }); guardar(); refrescar(); } } }, '+ Tema'))));
-}
-// Qué artifact aparece en cada estación del mapa del juego (isla = tema, estación = artifact).
-const TIPO_ESTACION = { theory: '📖 Teoría', practice: '🛠 Taller', exam: '🗼 Faro' };
-function panelMapa() {
-  const s = datos.subjects[0];
-  s.estaciones ??= {};
-  const mundo = leerMundo();
-  const selector = (sala) => {
-    const sel = h('select', { onchange: () => {
-      if (sel.value) s.estaciones[sala.id] = sel.value; else delete s.estaciones[sala.id];
-      guardar(); pintarArbol();
-    } },
-    h('option', { value: '' }, '🎮 Minijuego original de la sala'),
-    s.topics.map((t) => h('optgroup', { label: t.title }, t.artifacts.map((a) => h('option', { value: a.id, selected: s.estaciones[sala.id] === a.id }, a.title)))));
-    return sel;
-  };
-  abrirModal('Mapa del juego', h('div', { class: 'mapa-juego' },
-    h('p', { class: 'ayuda' }, 'Elige qué artifact aparece en cada estación del archipiélago. Al completarlo, el alumno supera la estación y avanza por el mapa como siempre.'),
-    mundo.map((isla) => h('div', { class: 'isla' },
-      h('div', { class: 'isla-cab' }, h('span', {}, '🏝'), h('strong', {}, isla.name), h('small', {}, `Isla ${isla.id}`)),
-      isla.rooms.map((sala) => h('label', { class: 'estacion' },
-        h('span', { class: 'estacion-nombre' }, h('b', {}, TIPO_ESTACION[sala.kind] ?? sala.kind), h('small', {}, `${sala.id} · ${sala.name}`)),
-        selector(sala))))),
-    h('div', { class: 'botones' }, h('a', { class: 'mini enlace-mapa', href: '/play/mundo-1', target: '_top' }, 'Ver el mapa del alumno →'))));
+  const s = asig;
+  const menu = s ? `/profe/${encodeURIComponent(s.id)}` : '/profe';
+  raiz.replaceChildren(
+    h('a', { class: 'volver-menu', href: menu, target: '_top', onclick: () => volcar() }, '← Menú del profe'),
+    ...(errorCarga ? [h('p', { class: 'error-carga', role: 'alert' }, errorCarga)] : []),
+    ...(s ? [h('div', { class: 'asig' },
+      h('div', { class: 'asig-cab' }, h('span', {}, '📚'), h('span', { class: 'nombre' }, s.title)),
+      h('div', { class: 'codigo-union', title: 'Los alumnos entran en la portada con este código' }, 'Código de clase: ', h('b', {}, s.join_code)),
+      h('a', { class: 'btn-mapa', href: `/w/${s.id}`, target: '_blank', rel: 'noopener', title: 'Abre el mapa de los alumnos (tú no tienes bloqueos)' },
+        '🏝 Ver archipiélago', h('small', {}, `${s.topics.length} ${s.topics.length === 1 ? 'isla' : 'islas'} · ${s.topics.reduce((n, t) => n + t.artifacts.length, 0)} niveles`)),
+      s.topics.map((t, ti) => h('div', { class: 'tema' },
+        h('div', { class: 'fila fila-tema', title: `Isla ${ti + 1} del mapa` }, h('span', { class: 'nombre' }, `${ti + 1}. ${t.title}`)),
+        t.artifacts.map((a, ai) => h('div', { class: `fila fila-art ${a.id === artId ? 'sel' : ''}`, onclick: () => seleccionarArt(a.id) },
+          h('span', { class: 'nombre', title: a.title }, `${ti + 1}-${ai + 1} ${a.title}`),
+          a.prerequisite_ids.length ? h('span', { class: 'chip prerreq', title: `Exige ${a.prerequisite_ids.length} nivel(es) antes; se cambia en el menú del profe` }, `🔗${a.prerequisite_ids.length}`) : null,
+          h('span', { class: `chip ${a.kind}` }, a.kind === 'theory' ? 'teoría' : 'práctica'))),
+        h('div', { class: 'anadir', onclick: () => galeria(t) }, '+ Nivel'))),
+      h('p', { class: 'ayuda ayuda-menu' }, 'Los temas, el orden y los prerrequisitos se cambian en el menú del profe.'))] : []));
 }
 
-function renombrar(x) { const n = prompt('Nuevo nombre', x.title); if (n) { x.title = n; guardar(); refrescar(); } }
-function mover(lista, i, d) { const j = i + d; if (j < 0 || j >= lista.length) return; [lista[i], lista[j]] = [lista[j], lista[i]]; guardar(); refrescar(); }
-function seleccionarArt(id) { descartarPropuesta(false); artId = id; pi = 0; paso = 0; objSel = null; if (modoLienzo !== 'editor') alternarPrueba(); refrescar(); iniciarPlayer(); }
-function duplicarArt(t, a) {
-  const copia = structuredClone(a); copia.id = uid('art'); copia.document.id = copia.id; copia.title = copia.document.title = `${a.title} (copia)`;
-  t.artifacts.splice(t.artifacts.indexOf(a) + 1, 0, copia); guardar(); seleccionarArt(copia.id);
+async function seleccionarArt(id) {
+  if (id !== artId && !(await intentar(() => cargarDoc(id)))) return;
+  descartarPropuesta(false); artId = id; pi = 0; paso = 0; objSel = null; recordarNivel(id);
+  if (modoLienzo !== 'editor') alternarPrueba();
+  refrescar(); iniciarPlayer();
 }
-function borrarArt(t, i) {
-  if (!confirm(`¿Borrar «${t.artifacts[i].title}»?`)) return;
-  const [quitado] = t.artifacts.splice(i, 1);
-  const est = datos.subjects[0].estaciones ?? {};
-  for (const [sala, id] of Object.entries(est)) if (id === quitado.id) delete est[sala];
-  if (quitado.id === artId) artId = todosTemas().flatMap((x) => x.artifacts)[0]?.id ?? null;
-  guardar(); refrescar(); iniciarPlayer();
-}
-export function anadirArtifact(tema, documento) {
+/** Crea el nivel en el back (plantilla, lienzo en blanco o propuesta de la IA) y lo abre. */
+export async function anadirArtifact(tema, documento) {
+  if (!tema) return avisar('Crea antes un tema en el menú del profe.');
   documento.id = uid('art');
-  tema.artifacts.push({ id: documento.id, title: documento.title, kind: documento.kind, document: documento });
-  guardar(); seleccionarArt(documento.id);
+  const r = await intentar(() => back.crearArtifact(tema.id, documento));
+  if (!r) return;
+  const { document, ...nodo } = r;
+  tema.artifacts.push({ ...nodo, document: abrible(document), progress: null, locked: false });
+  seleccionarArt(r.id);
 }
 
 function galeria(tema) {
   const vacio = () => ({
-    format: FORMATO, id: '', title: 'Nuevo artifact', kind: 'theory', concepts: [], language: 'python', completion: 'all_screens', hints: [],
-    screens: [{ id: 's1', layout: 'simple', objects: [{ id: 'h1', type: 'title', zone: 'main', content: 'Nuevo artifact' }], steps: [], rules: [] }],
+    format: FORMATO, id: '', title: 'Nuevo nivel', kind: 'theory', concepts: [], language: 'python', completion: 'all_screens', hints: [],
+    screens: [{ id: 's1', layout: 'simple', objects: [{ id: 'h1', type: 'title', zone: 'main', content: 'Nuevo nivel' }], steps: [], rules: [] }],
   });
   const pedido = h('textarea', { rows: 2, placeholder: 'Ej.: una traza de un bucle que cuente los pares de una lista, con una pregunta a mitad' });
   const crearIA = () => { const t = pedido.value.trim(); if (!t) return pedido.focus(); cerrarModal(); ia.crear(tema, t); };
   pedido.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); crearIA(); } };
-  abrirModal(`Nuevo artifact en «${tema.title}»`, h('div', { class: 'galeria' },
+  abrirModal(`Nuevo nivel en «${tema.title}»`, h('div', { class: 'galeria' },
     h('div', { class: 'crear-ia' }, h('strong', {}, '✦ Descríbelo y la IA lo crea'), pedido,
       h('div', { class: 'botones' }, h('button', { class: 'ia', onclick: crearIA }, 'Crear con IA'), h('span', { class: 'ayuda' }, 'Verás la propuesta en el lienzo antes de añadirla.'))),
     h('div', { class: 'galeria-sep' }, 'o empieza desde una plantilla'),
     h('button', { onclick: () => { cerrarModal(); anadirArtifact(tema, vacio()); } }, h('strong', {}, 'Lienzo en blanco'), h('small', {}, 'Una pantalla simple con un título.')),
-    PLANTILLAS.map((p) => h('button', { onclick: async () => { cerrarModal(); anadirArtifact(tema, await cargarPlantilla(p.archivo)); } }, h('strong', {}, p.nombre), h('small', {}, p.descripcion)))));
+    PLANTILLAS.map((p) => h('button', { onclick: async () => { cerrarModal(); anadirArtifact(tema, await back.cargarPlantilla(p.archivo)); } }, h('strong', {}, p.nombre), h('small', {}, p.descripcion)))));
 }
 
 function pintarPantallas() {
   const c = $('#pantallas');
-  if (!doc()) return c.replaceChildren(h('span', { class: 'vacio' }, 'Crea o elige un artifact en el árbol.'));
+  if (!doc()) return c.replaceChildren(h('span', { class: 'vacio' }, 'Elige un nivel en la lista de la izquierda.'));
   c.replaceChildren(
     ...docVisible().screens.map((s, i) => h('button', { class: `pest mini ${i === pi ? 'activa' : ''}`, onclick: () => { pi = i; paso = 0; objSel = null; refrescar(); } }, `Pantalla ${i + 1}`, h('span', { class: 'ayuda' }, ` · ${s.layout}`))),
     h('button', { class: 'mini', title: 'Añadir pantalla', onclick: () => ejecutar('add_screen', (d) => { d.screens.splice(pi + 1, 0, { id: idLibre(d, 's'), layout: 'simple', objects: [], steps: [], rules: [] }); pi++; paso = 0; }) }, '+ Pantalla'),
@@ -683,7 +757,9 @@ $('#deshacer').onclick = deshacer;
 $('#rehacer').onclick = rehacer;
 $('#probar').onclick = alternarPrueba;
 $('#ver-json').onclick = () => doc() && abrirModal('JSON del artifact (solo para depurar)', h('pre', {}, JSON.stringify(doc(), null, 2)));
-$('#reset').onclick = async () => { if (confirm('¿Borrar todo lo guardado y volver a los ejemplos?')) { localStorage.removeItem(CLAVE); datos = await semilla(); guardarDatos(datos); artId = todosTemas()[0].artifacts[0].id; historiales.clear(); seleccionarArt(artId); } };
+$('#usuario').textContent = usuario.name;
+$('#salir').onclick = async () => { await volcar(); await back.salir(); location.reload(); };
+$('#guardado').onclick = () => { if (errorGuardado) volcar(); };
 // Atajos: también llegan desde el lienzo (el player reenvía las teclas en modo editor).
 function atajo({ key, ctrl, shift }) {
   if (modoLienzo !== 'editor' || !doc()) return false;
