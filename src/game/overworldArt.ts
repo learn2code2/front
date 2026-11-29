@@ -690,7 +690,32 @@ function drawLand(ctx: CanvasRenderingContext2D, x: number, y: number, shore: Po
   pixelShape(ctx, grass, shore.map(([a, b]) => [x + 7 + Math.round(a * .90), y + 6 + Math.round(b * .85)]))
 }
 
-const drawPath = (ctx: CanvasRenderingContext2D, a: Point, b: Point) => segment(a, b, 5, (u, v) => rect(ctx, '#ead395', u, v, 3, 2))
+// Sendero de tierra apisonada: una máscara de píxeles hecha con un pincel octogonal de 7 px a lo largo de cada tramo,
+// más una placita bajo cada pedestal. Se pinta el borde con la sombra del bioma, el relleno con luz arriba y sombra
+// abajo, y unas chinas sueltas que salen de la posición (siempre las mismas). Todo en píxeles enteros.
+const trail = { fill: '#e8cf93', light: '#f6e6b4', dark: '#cfb27b', pebble: '#c3a26e' }
+function drawRoad(ctx: CanvasRenderingContext2D, paths: { x: number; y: number }[][], plazas: [number, number, number, number][], color: Colorway) {
+  const key = (x: number, y: number) => y * 65536 + x
+  const fill = new Set<number>()
+  const stamp = (x: number, y: number) => {
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (Math.abs(dx) + Math.abs(dy) <= 5) fill.add(key(x + dx, y + dy))
+  }
+  for (const points of paths) points.slice(1).forEach((b, i) => {
+    segment([points[i].x, points[i].y], [b.x, b.y], 1, (x, y) => stamp(Math.round(x), Math.round(y)))
+  })
+  for (const [left, top, width, height] of plazas) {
+    for (let y = top; y < top + height; y++) for (let x = left; x < left + width; x++) fill.add(key(x, y))
+  }
+  const pixels = [...fill].map((k) => [k % 65536, Math.floor(k / 65536)] as const)
+  ctx.fillStyle = color[3]
+  for (const [x, y] of pixels) ctx.fillRect(x - 1, y - 1, 3, 3)
+  for (const [x, y] of pixels) {
+    const hash = Math.imul(x * 73856093 ^ y * 19349663, 0x27d4eb2d) >>> 0
+    ctx.fillStyle = !fill.has(key(x, y - 1)) ? trail.light : !fill.has(key(x, y + 1)) ? trail.dark
+      : hash % 23 === 0 ? trail.pebble : hash % 31 === 0 ? trail.light : trail.fill
+    ctx.fillRect(x, y, 1, 1)
+  }
+}
 
 function drawPedestalBase(ctx: CanvasRenderingContext2D, x: number, y: number, color: Colorway) {
   rect(ctx, color[3], x - 11, y - 4, 22, 9)
@@ -748,25 +773,11 @@ export function drawLayoutTerrain(ctx: CanvasRenderingContext2D, layout: WorldLa
     else rocks(ctx, x, y)
   }
   for (const { ends: [a, b], style } of layout.bridges) drawBridge(ctx, { ends: [[a.x, a.y], [b.x, b.y]], style })
-  const crossings = layout.bridges.map(({ ends: [a, b] }) => `${a.x},${a.y}:${b.x},${b.y}`)
-  layout.islands.forEach(({ x, y, shore, biome, grove }, index) => {
+  layout.islands.forEach(({ x, y, shore, biome, grove, road }, index) => {
     const color = biomes[biome]
     const nodes = layout.nodes.filter((node) => node.island === index)
-    const ids = new Set(nodes.map(({ id }) => id))
     drawLand(ctx, x, y, shore, color)
-    // Caminos: cada tramo una vez y nunca el del puente, que va sobre el agua. El tramo de la otra orilla se
-    // tapa al pintar aquella isla, que lo vuelve a dibujar encima.
-    const drawn = new Set<string>()
-    for (const { from, points } of layout.edges) {
-      if (!ids.has(from)) continue
-      points.slice(1).forEach((b, i) => {
-        const a = points[i]
-        const key = [`${a.x},${a.y}`, `${b.x},${b.y}`].sort().join(':')
-        if (drawn.has(key) || crossings.includes(`${a.x},${a.y}:${b.x},${b.y}`) || crossings.includes(`${b.x},${b.y}:${a.x},${a.y}`)) return
-        drawn.add(key)
-        drawPath(ctx, [a.x, a.y], [b.x, b.y])
-      })
-    }
+    drawRoad(ctx, road, nodes.map(({ pedestal, stand }) => [stand.x - 5, pedestal.y - 6, pedestal.x + 15 - stand.x + 5, 16]), color)
     for (const { pedestal } of nodes) drawPedestalBase(ctx, pedestal.x, pedestal.y, color)
     const pine = biome !== 'amber' && biome !== 'coral'
     for (const tree of grove) drawGrove(ctx, tree.x, tree.y, color, pine)

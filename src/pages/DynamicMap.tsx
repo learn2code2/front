@@ -206,7 +206,7 @@ export function DynamicMap({ tree, avatar, avatarControl, onEnter, busy, preview
     <header className="cartridge-top" ref={topbar}>
       <div className="cartridge-brand">
         <span className="brand-icon" aria-hidden="true">[2]</span>
-        <div><strong>Code2Escape</strong><h1>{tree.title}</h1></div>
+        <div><strong>Learn2Code</strong><h1>{tree.title}</h1></div>
         {preview && <span className="cartridge-preview" title="Eres el profe de esta asignatura: no tienes bloqueos">Vista del profe · sin bloqueos</span>}
         {backLink}
       </div>

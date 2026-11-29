@@ -168,7 +168,7 @@ export function JoinPage({ initialCode, onJoined, onTeacher }: {
   return <main className="page join-page">
     <section className="join-cartridge" aria-labelledby="join-title">
       <div className="join-label">
-        <span className="join-eyebrow"><Key aria-hidden="true" /> CODE2ESCAPE</span>
+        <span className="join-eyebrow"><Key aria-hidden="true" /> LEARN2CODE</span>
         <h1 id="join-title" tabIndex={-1}>{student ? 'Elige tu archipiélago' : 'Entra a tu archipiélago'}</h1>
         <p>{student
           ? 'Cada asignatura es un archipiélago: sus temas son las islas y sus niveles, los puestos que hay que superar.'
