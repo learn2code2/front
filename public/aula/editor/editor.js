@@ -8,6 +8,7 @@ import { PLANTILLAS } from '../examples/index.js';
 import * as back from '../datos.js';
 import { montarChat, estadoBack } from './ia.js';
 import { montarClase } from './clase.js';
+import { createTopicTools } from './topicGen.js';
 import * as mensajesChat from '../chat.js';
 import { campoEspecial, AVANZADAS } from './campos.js';
 import { ejecutarPython, entradasDe, soloEntradas, pasosDesdeTraza } from '../player/runner.js';
@@ -77,6 +78,24 @@ let asig = null;
 let errorCarga = '';
 if (!subjectId) errorCarga = 'Abre el editor desde el menú del profe: elige un nivel y pulsa «Editar contenido».';
 else try { asig = await back.asignatura(subjectId); } catch (e) { errorCarga = e.message; }
+
+// Material del profe y temas generados con IA (topicGen.js).
+const temasIA = asig ? createTopicTools({
+  subjectId, h, openModal: abrirModal, closeModal: cerrarModal, notify: (t) => avisar(t),
+  locale: ['ca', 'es', 'en'].includes(usuario.locale) ? usuario.locale : 'es',
+  onTopicCreated: (tema) => { asig.topics.push(tema); pintarArbol(); },
+  onGenerated: (ids) => recargarAsignatura(ids[0]),
+}) : null;
+/** Vuelve a pedir el árbol (p. ej. tras generar niveles con IA) sin perder los document ya cargados, y abre `abrir`. */
+async function recargarAsignatura(abrir) {
+  await volcar();
+  const fresco = await intentar(() => back.asignatura(subjectId));
+  if (!fresco) return;
+  const docs = new Map(todosTemas().flatMap((t) => t.artifacts.filter((a) => a.document).map((a) => [a.id, a.document])));
+  for (const t of fresco.topics) for (const a of t.artifacts) if (docs.has(a.id)) a.document = docs.get(a.id);
+  asig = fresco;
+  if (abrir && abrir !== artId) await seleccionarArt(abrir); else refrescar();
+}
 
 // Guardado del documento: con debounce, un PUT por artifact cambiado. El deshacer sigue siendo local.
 const pendientes = new Map(); // id → artifact con cambios sin guardar
@@ -281,13 +300,17 @@ function pintarArbol() {
       h('a', { class: 'btn-mapa', href: `/w/${s.id}`, target: '_blank', rel: 'noopener', title: 'Abre el mapa de los alumnos (tú no tienes bloqueos)' },
         '🏝 Ver archipiélago', h('small', {}, `${s.topics.length} ${s.topics.length === 1 ? 'isla' : 'islas'} · ${s.topics.reduce((n, t) => n + t.artifacts.length, 0)} niveles`)),
       h('button', { class: 'btn-mapa', onclick: () => panelAudioCurso() }, '🎙 Audio de toda la asignatura', h('small', {}, 'Narración con ElevenLabs')),
+      h('button', { class: 'btn-mapa', onclick: () => temasIA.openMaterials() }, '📎 Material', h('small', {}, 'Apuntes y PDFs en los que se basa la IA')),
+      h('button', { class: 'btn-mapa btn-ia', onclick: () => temasIA.openNewTopic() }, '✦ Nuevo tema con IA', h('small', {}, 'Un tema entero a partir de un pedido')),
       s.topics.map((t, ti) => h('div', { class: 'tema' },
         h('div', { class: 'fila fila-tema', title: `Isla ${ti + 1} del mapa` }, h('span', { class: 'nombre' }, `${ti + 1}. ${t.title}`)),
         t.artifacts.map((a, ai) => h('div', { class: `fila fila-art ${a.id === artId ? 'sel' : ''}`, onclick: () => seleccionarArt(a.id) },
           h('span', { class: 'nombre', title: a.title }, `${ti + 1}-${ai + 1} ${a.title}`),
           a.prerequisite_ids.length ? h('span', { class: 'chip prerreq', title: `Exige ${a.prerequisite_ids.length} nivel(es) antes; se cambia en el menú del profe` }, `🔗${a.prerequisite_ids.length}`) : null,
           h('span', { class: `chip ${a.kind}` }, a.kind === 'theory' ? 'teoría' : 'práctica'))),
-        h('div', { class: 'anadir', onclick: () => galeria(t) }, '+ Nivel'))),
+        h('div', { class: 'anadir-grupo' },
+          h('div', { class: 'anadir', onclick: () => galeria(t) }, '+ Nivel'),
+          h('div', { class: 'anadir anadir-ia', title: 'Varios niveles a la vez: la IA propone un plan y lo genera', onclick: () => temasIA.openGenerate(t) }, '✦ Generar con IA')))),
       h('p', { class: 'ayuda ayuda-menu' }, 'Los temas, el orden y los prerrequisitos se cambian en el menú del profe.'))] : []));
 }
 
@@ -1024,6 +1047,7 @@ ia = montarChat($('#chat'), {
   artId: () => artId,
   seleccion: () => (objSel && !propuesta ? pantalla()?.objects.find((o) => o.id === objSel) ?? null : null),
   temaActual: () => buscarArt(artId).tema ?? todosTemas()[0],
+  material: () => temasIA?.chatMaterials() ?? null,
   mostrarPropuesta,
   aceptar: (id) => aceptarPropuesta(id),
   descartar: (id) => descartarPropuesta(true, id),

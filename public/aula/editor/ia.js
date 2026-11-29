@@ -91,13 +91,16 @@ ${JSON.stringify(ejemplo)}`;
   return sistemaCache;
 }
 
+// The teacher's material ticked «Usar en el chat» (topicGen.js): the back adds its text to the prompt.
+let chatMaterials = () => null;
+
 async function llamarIA(config, mensajes) {
   let r;
   try {
     r = await fetch('/api/ai/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: mensajes }),
+      body: JSON.stringify({ messages: mensajes, ...(chatMaterials() ?? {}) }),
     });
   } catch {
     throw new Error(`No hay conexión con el back. ${ARRANCAR_BACK}`);
@@ -182,6 +185,7 @@ function sugerencias(sel) {
  */
 export function montarChat(contenedor, api) {
   const { h } = api;
+  if (api.material) chatMaterials = api.material;
   let config = leerConfig();
   let ocupado = false;
   const conversaciones = new Map(); // artId → [{ rol, texto, propuesta?, estado? }]
