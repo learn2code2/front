@@ -63,12 +63,12 @@ function TeacherGate({ children }: { children: (user: User, onLogout: () => void
       <div className="join-label">
         <span className="join-eyebrow"><BookOpen aria-hidden="true" /> MENÚ DEL PROFE</span>
         <h1 id="profe-gate-title" tabIndex={-1}>Entra como profe</h1>
-        <p>Aquí se crean las asignaturas: cada tema es una isla del archipiélago y cada nivel, un puesto de esa isla.</p>
+        <p>Aquí creas tus asignaturas y las organizas en temas y niveles de teoría y práctica para tus alumnos.</p>
       </div>
       {user === 'error' ? <p className="join-error" role="alert">No se ha podido conectar con el servidor. Recarga la página en un momento.</p>
         : user?.role === 'student' ? <div className="join-form join-session">
           <p className="join-session-text">Has entrado como alumno (<strong>{user.name}</strong>). El menú del profe es solo para profes.</p>
-          <a className="join-submit join-link" href="/">Ir a mis archipiélagos</a>
+          <a className="join-submit join-link" href="/">Ir a mis asignaturas</a>
           <button type="button" className="join-chip join-wide" onClick={() => void leave()}>Cambiar de cuenta</button>
         </div>
         : <SessionGate user={user} onUser={setUser} />}
@@ -129,7 +129,7 @@ function SubjectList({ user, onLogout, navigate }: { user: User; onLogout: () =>
     <TopBar user={user} onLogout={onLogout} />
     <div className="profe-heading">
       <h1 tabIndex={-1}>Mis asignaturas</h1>
-      <p>Cada asignatura es un archipiélago: sus temas son las islas y sus niveles, los puestos de cada isla.</p>
+      <p>Organiza cada asignatura en temas y cada tema en niveles de teoría o práctica. Tus alumnos los recorren en un mapa: cada tema es una isla.</p>
     </div>
     <Notice notice={notice} onClose={() => setNotice('')} />
     <div className="profe-subjects" aria-busy={!subjects}>
@@ -137,7 +137,7 @@ function SubjectList({ user, onLogout, navigate }: { user: User; onLogout: () =>
         <span className="profe-subject-code">{subject.join_code}</span>
         <strong>{subject.title}</strong>
         {subject.description && <small>{subject.description}</small>}
-        <span className="profe-subject-stats">{subject.topic_count} {subject.topic_count === 1 ? 'isla' : 'islas'} · {subject.artifact_count} {subject.artifact_count === 1 ? 'nivel' : 'niveles'}
+        <span className="profe-subject-stats">{subject.topic_count} {subject.topic_count === 1 ? 'tema' : 'temas'} · {subject.artifact_count} {subject.artifact_count === 1 ? 'nivel' : 'niveles'}
           <ArrowRight aria-hidden="true" /></span>
       </a>)}
       <form className="profe-subject profe-new" onSubmit={(event) => void create(event)}>
@@ -248,11 +248,11 @@ function SubjectEditor({ user, onLogout, subjectId, navigate }: { user: User; on
     <Notice notice={notice} onClose={() => setNotice('')} />
     <section className="profe-topics" aria-labelledby="profe-topics-title">
       <div className="profe-section-head">
-        <h2 id="profe-topics-title">Temas <small>cada tema es una isla del archipiélago, en este orden</small></h2>
+        <h2 id="profe-topics-title">Temas <small>en el orden en que los verán tus alumnos; cada tema es una isla del mapa</small></h2>
       </div>
       {topics.map((topic, index) => <TopicCard key={topic.id} topic={topic} index={index} topics={topics} busy={busy} run={run}
         subjectId={tree.id} onError={setNotice} />)}
-      {!topics.length && <p className="profe-empty">Esta asignatura todavía no tiene temas: crea el primero y aparecerá como la primera isla.</p>}
+      {!topics.length && <p className="profe-empty">Esta asignatura todavía no tiene temas: crea el primero para empezar.</p>}
       <NewTopic busy={busy} onCreate={(title, description) => void run(() => createTopic(tree.id, title, description))} />
     </section>
   </main>
@@ -287,7 +287,7 @@ function SubjectHeader({ tree, topicCount, levelCount, busy, onSave, onDelete }:
       event.preventDefault()
       if (title.trim() && changed) onSave({ title: title.trim(), description: description.trim() })
     }}>
-      <span className="profe-eyebrow">ARCHIPIÉLAGO · {topicCount} {topicCount === 1 ? 'ISLA' : 'ISLAS'} · {levelCount} {levelCount === 1 ? 'NIVEL' : 'NIVELES'}</span>
+      <span className="profe-eyebrow">ASIGNATURA · {topicCount} {topicCount === 1 ? 'TEMA' : 'TEMAS'} · {levelCount} {levelCount === 1 ? 'NIVEL' : 'NIVELES'}</span>
       <label className="sr-only" htmlFor="profe-title">Título de la asignatura</label>
       <input id="profe-title" className="profe-title-input" value={title} maxLength={120} required onChange={(event) => setTitle(event.target.value)} />
       <label className="sr-only" htmlFor="profe-description">Descripción</label>
@@ -305,7 +305,7 @@ function SubjectHeader({ tree, topicCount, levelCount, busy, onSave, onDelete }:
         <button type="button" className="profe-button" onClick={() => void copy()}>{copied ? <><Check aria-hidden="true" /> ¡Copiado!</> : <><Copy aria-hidden="true" /> Copiar</>}</button>
         <small>Tus alumnos entran con él en la portada.</small>
       </div>
-      <a className="profe-button primary profe-wide" href={`/w/${tree.id}`}><MapIcon aria-hidden="true" /> Ver archipiélago</a>
+      <a className="profe-button primary profe-wide" href={`/w/${tree.id}`}><MapIcon aria-hidden="true" /> Ver el mapa de la asignatura</a>
       <a className="profe-button profe-wide" href={`/editor?subject=${encodeURIComponent(tree.id)}`}><Pencil aria-hidden="true" /> Abrir el editor</a>
       <a className="profe-button profe-wide" href={`/editor?subject=${encodeURIComponent(tree.id)}&tab=clase`}><Chart aria-hidden="true" /> Mi clase: resultados y chat</a>
       <div className="profe-danger-zone">
@@ -327,7 +327,7 @@ function NewTopic({ busy, onCreate }: { busy: boolean; onCreate: (title: string,
     setTitle('')
     setDescription('')
   }}>
-    <span className="profe-island-number"><Plus aria-hidden="true" /> ISLA NUEVA</span>
+    <span className="profe-island-number"><Plus aria-hidden="true" /> TEMA NUEVO</span>
     <label>Título del tema<input value={title} maxLength={120} placeholder="Diccionarios" onChange={(event) => setTitle(event.target.value)} /></label>
     <label>Descripción<input value={description} maxLength={1000} placeholder="Opcional" onChange={(event) => setDescription(event.target.value)} /></label>
     <button type="submit" className="profe-button primary" disabled={busy || !title.trim()}><Plus aria-hidden="true" /> Crear tema</button>
@@ -341,7 +341,7 @@ function TopicCard({ topic, index, topics, busy, run, subjectId, onError }: {
   const number = String(index + 1).padStart(2, '0')
   return <article className="profe-topic" aria-labelledby={`topic-${topic.id}`}>
     <header className="profe-topic-head">
-      <span className="profe-island-number">ISLA {number}</span>
+      <span className="profe-island-number">TEMA {number}</span>
       <div className="profe-topic-title">
         <h3 id={`topic-${topic.id}`}>{topic.title}</h3>
         {topic.description && <p>{topic.description}</p>}
@@ -361,7 +361,7 @@ function TopicCard({ topic, index, topics, busy, run, subjectId, onError }: {
       {topic.artifacts.map((artifact, artifactIndex) => <LevelRow key={artifact.id} artifact={artifact} label={stationLabel(index, artifactIndex)}
         topic={topic} topics={topics} first={artifactIndex === 0} last={artifactIndex === topic.artifacts.length - 1} busy={busy} run={run}
         subjectId={subjectId} />)}
-      {!topic.artifacts.length && <li className="profe-empty">Esta isla todavía no tiene niveles.</li>}
+      {!topic.artifacts.length && <li className="profe-empty">Este tema todavía no tiene niveles.</li>}
     </ol>
     <NewLevel busy={busy} onError={onError} onCreate={(body) => run(() => createArtifact(topic.id, body))} />
   </article>
@@ -392,7 +392,7 @@ function LevelRow({ artifact, label, topic, topics, first, last, busy, run, subj
         {topics.length > 1 && <select className="profe-move" aria-label="Mover a otro tema" value="" disabled={busy}
           onChange={(event) => { if (event.target.value) void run(() => updateArtifact(artifact.id, { topic_id: event.target.value })) }}>
           <option value="">Mover a…</option>
-          {topics.map((other, t) => other.id === topic.id ? null : <option key={other.id} value={other.id}>Isla {t + 1} · {other.title}</option>)}
+          {topics.map((other, t) => other.id === topic.id ? null : <option key={other.id} value={other.id}>Tema {t + 1} · {other.title}</option>)}
         </select>}
         <Rename value={artifact.title} label="Renombrar el nivel" disabled={busy} onSave={(title) => void run(() => updateArtifact(artifact.id, { title }))} />
         <button type="button" className="profe-icon" title="Prerrequisitos" aria-label="Prerrequisitos" aria-expanded={editingPrerequisites}
@@ -432,10 +432,10 @@ function Prerequisites({ artifact, topics, onClose, onSave }: {
   const others = topics.map((topic, t) => ({ topic, t, levels: topic.artifacts.map((level, a) => ({ level, label: stationLabel(t, a) })).filter(({ level }) => level.id !== artifact.id) }))
     .filter(({ levels }) => levels.length)
   return <div className="profe-prerequisites">
-    <p>El alumno no podrá entrar en <strong>{artifact.title}</strong> hasta completar los niveles que marques. Pueden ser de cualquier isla.</p>
+    <p>El alumno no podrá entrar en <strong>{artifact.title}</strong> hasta completar los niveles que marques. Pueden ser de cualquier tema.</p>
     {others.length ? <div className="profe-prerequisite-groups">
       {others.map(({ topic, t, levels }) => <fieldset key={topic.id}>
-        <legend>Isla {t + 1} · {topic.title}</legend>
+        <legend>Tema {t + 1} · {topic.title}</legend>
         {levels.map(({ level, label }) => <label key={level.id}>
           <input type="checkbox" checked={checked.has(level.id)} onChange={(event) => {
             const next = new Set(checked)

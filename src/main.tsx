@@ -62,8 +62,8 @@ function SubjectRoom({ subjectId, artifactId, topicTitle, label, avatarControl, 
   if (!loaded) return <main className="room-console" aria-busy="true" />
   if ('error' in loaded) {
     const { error } = loaded
-    if (error instanceof ApiError && error.code === 'artifact_locked') return <Message title="Puesto bloqueado" text={playErrorMessage(error)} href={mapLink} />
-    return <Message title="No se ha podido abrir el puesto" text={playErrorMessage(error)} href={mapLink} />
+    if (error instanceof ApiError && error.code === 'artifact_locked') return <Message title="Nivel bloqueado" text={playErrorMessage(error)} href={mapLink} />
+    return <Message title="No se ha podido abrir el nivel" text={playErrorMessage(error)} href={mapLink} />
   }
   function step(state: { screen: string; step: string | null }) {
     window.clearTimeout(timer.current)
@@ -100,21 +100,21 @@ function SubjectWorld({ subjectId, artifactId, avatar, avatarControl, enter, bus
   if (!loaded) return <main className="room-console" aria-busy="true" />
   if ('error' in loaded) {
     const { error } = loaded
-    if (error instanceof ApiError && error.status === 401) return <Message title="Inicia sesión" text="Entra con tu cuenta para abrir este archipiélago." action="Ir a la portada" />
+    if (error instanceof ApiError && error.status === 401) return <Message title="Inicia sesión" text="Entra con tu cuenta para ver esta asignatura." action="Ir a la portada" />
     if (error instanceof ApiError && error.status === 403) return <Message title="No estás en esta asignatura" text="Entra con el código que te ha dado tu profe." action="Ir a la portada" />
-    return <Message title="Sin conexión" text="No se ha podido cargar el archipiélago. Inténtalo de nuevo en un momento." href={mapLink} />
+    return <Message title="Sin conexión" text="No se ha podido cargar la asignatura. Inténtalo de nuevo en un momento." href={mapLink} />
   }
   const { tree } = loaded
-  if (!tree) return <Message title="Archipiélago no encontrado" text="Vuelve a escribir el código que te ha dado tu profe." action="Ir a la portada" />
+  if (!tree) return <Message title="No encontramos esa asignatura" text="Revisa el código de clase que te ha dado tu profe." action="Ir a la portada" />
   const preview = !USE_MOCKS && tree.join_code !== null
   if (!artifactId) return <DynamicMap tree={tree} avatar={avatar} avatarControl={avatarControl} onEnter={enter} busy={busy}
     preview={preview} backLink={preview ? <a className="cartridge-back" href={`/profe/${tree.id}`}>← Menú del profe</a>
-      : <a className="cartridge-back" href="/">← Mis archipiélagos</a>} />
+      : <a className="cartridge-back" href="/">← Mis asignaturas</a>} />
   const station = worldStations(tree).find(({ artifact }) => artifact.id === artifactId)
   const back = `${mapLink}?puesto=${encodeURIComponent(artifactId)}`
-  if (!station) return <Message title="Puesto no encontrado" text="Elige un puesto que aparezca en el mapa." href={mapLink} />
+  if (!station) return <Message title="Nivel no encontrado" text="Elige un nivel del mapa de la asignatura." href={mapLink} />
   const lock = preview ? null : artifactLock(tree, artifactId)
-  if (lock) return <Message title="Puesto bloqueado" text={lock} href={back} />
+  if (lock) return <Message title="Nivel bloqueado" text={lock} href={back} />
   return <SubjectRoom key={artifactId} subjectId={subjectId} artifactId={artifactId} topicTitle={station.topic.title} label={station.label}
     avatarControl={avatarControl} mapLink={back} />
 }
@@ -218,7 +218,7 @@ function App() {
     : teaching ? teaching[1] ? <TeacherSubject key={route} subjectId={teaching[1]} navigate={navigate} /> : <TeacherHome key={route} navigate={navigate} />
     : editing ? <EditorPage search={route.slice(pathname.length)} />
     : returning ? <main className="page" aria-busy="true" />
-    : <Message title="Página no encontrada" text="Aquí no hay ningún archipiélago. Vuelve a la portada para entrar en el tuyo." action="Ir a la portada" />
+    : <Message title="Página no encontrada" text="Esta página no existe. Vuelve a la portada para seguir aprendiendo." action="Ir a la portada" />
   return <div className="game-shell" data-iris={iris ? iris.opening ? 'opening' : 'closing' : undefined}>
     <div className="game-frame" ref={frame} inert={Boolean(iris)}>
     {subject ? <SubjectWorld key={route} subjectId={subject[1]} artifactId={subject[2]} avatar={avatar}
