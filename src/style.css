@@ -63,7 +63,6 @@ kbd { padding: 2px 5px; background: #1d1f29; border: 1px solid #535464; color: v
 .primary:hover:not(:disabled) { background: #ecfaa9 }
 .button svg { width: 17px; height: 17px }
 .error { padding: 8px; width: 100%; font-size: 12px; border-left: 3px solid #c99180; background: #49333f; color: #f9d2bf }
-.empty-page .button { margin-top: 20px }
 
 @media (max-width: 520px) {
   .header-inner, .page { width: calc(100% - 30px) }

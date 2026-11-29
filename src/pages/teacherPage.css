@@ -1,6 +1,25 @@
 /* Menú del profe (/profe y /profe/:subjectId). La estética de cartucho del juego: bordes de 2px,
    sombra dura de 4px, la etiqueta crema sobre el azul del mar y la lima para lo principal. */
-.profe-page { display: grid; gap: 18px; align-content: start }
+
+/* Marco (ProfeFrame): el archipiélago de la portada de fondo, la cabecera flotante (las pastillas de
+   homePage.css) y la hoja de cartucho en el centro. Aquí la página sí hace scroll; el fondo se queda quieto. */
+.profe-screen { position: relative; min-height: 100vh; min-height: 100dvh; padding: 16px 16px 48px; background: var(--sea) }
+.title-top.profe-top { position: relative; inset: auto; margin-bottom: clamp(20px, 5vh, 44px); flex-wrap: wrap }
+.profe-top-section { margin-left: 2px; padding-left: 10px; border-left: 2px solid var(--ink); font: 10px var(--display); letter-spacing: .05em; color: var(--sea) }
+.profe-top .title-actions { flex-wrap: wrap; justify-content: flex-end }
+.profe-top .title-actions a.title-pill:hover { background: #f5f2e3 }
+.profe-top .title-actions a.title-pill:active { translate: 2px 2px; box-shadow: 2px 2px 0 var(--ink) }
+.profe-who { font-weight: 600 }
+.profe-sheet {
+  position: relative; width: min(100%, 960px); margin-inline: auto;
+  background: var(--desk); color: var(--ink); border: 2px solid var(--ink); box-shadow: 6px 6px 0 var(--ink);
+}
+.profe-sheet.wide { width: min(100%, 1180px) }
+.profe-sheet-head { display: grid; gap: 6px; padding: 20px 24px 22px; background: #15323b; border-bottom: 2px solid var(--ink) }
+.profe-sheet-head .profe-eyebrow { color: var(--mint) }
+.profe-sheet-head h1 { color: var(--desk); outline: none; font-size: clamp(28px, 3vw, 40px) }
+.profe-sheet-head p { margin: 0; font-size: 14px; color: var(--muted) }
+.profe-sheet-body { display: grid; gap: 18px; align-content: start; padding: 22px 24px 26px }
 .profe-page :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px }
 .profe-page input, .profe-page textarea, .profe-page select {
   min-height: 38px; padding: 6px 10px; background: #fbfaf3; color: var(--ink); border: 2px solid var(--ink);
@@ -9,16 +28,8 @@
 .profe-page textarea { resize: vertical }
 .profe-page label { display: grid; gap: 4px; font: 10px var(--display); letter-spacing: .05em; color: inherit }
 
-.profe-topbar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap }
 .profe-eyebrow { display: flex; align-items: center; gap: 7px; font: 11px var(--display); letter-spacing: .05em; color: var(--sea) }
 .profe-eyebrow svg { width: 16px; height: 16px }
-.profe-back { display: inline-flex; align-items: center; gap: 5px; font: 700 13px var(--heading); color: #385a57 }
-.profe-back svg { width: 15px; height: 15px }
-.profe-back:hover { color: var(--ink); text-decoration: underline }
-.profe-user { display: flex; align-items: center; gap: 8px; margin-left: auto; font: 600 13px var(--heading); color: #385a57 }
-.profe-user button { padding: 2px 6px; background: none; border: 0; color: var(--sea); font: 700 13px var(--heading); text-decoration: underline }
-.profe-heading h1 { outline: none }
-.profe-heading p { margin-top: 6px; font-size: 14px; color: #4e5b60 }
 .profe-empty { margin: 0; padding: 10px 2px; color: #4e5b60; font: 600 13px var(--heading); list-style: none }
 
 .profe-button {
@@ -54,25 +65,42 @@
 .profe-notice svg { width: 16px; height: 16px }
 .profe-notice button { margin-left: auto; background: none; border: 0; color: inherit; font: 700 14px var(--heading) }
 
-/* /profe: tarjetas de asignatura. */
-.profe-subjects { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; align-items: start }
+/* /profe: tarjetas de asignatura, todas de la misma altura. Toda la tarjeta abre la asignatura: el enlace del
+   título se estira por encima y copiar el código y «Ver mapa» quedan encima de él. */
+.profe-subjects { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 20px; align-items: stretch }
 .profe-subject {
-  display: grid; gap: 8px; padding: 14px; min-height: 172px; align-content: start;
+  position: relative; display: flex; flex-direction: column; gap: 8px; padding: 14px; min-height: 196px;
   background: var(--desk); color: var(--ink); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink);
   border-top: 14px solid var(--sea);
 }
-a.profe-subject:hover { background: #f5f2e3 }
-a.profe-subject:active { translate: 2px 2px; box-shadow: 2px 2px 0 var(--ink) }
+.profe-subject:not(.profe-new):hover { background: #f5f2e3 }
+.profe-subject:has(.profe-subject-open:active) { translate: 2px 2px; box-shadow: 2px 2px 0 var(--ink) }
+.profe-subject:has(.profe-subject-open:focus-visible) { outline: 2px solid var(--focus); outline-offset: 3px }
+.profe-subject-open { color: inherit; outline: none }
+.profe-subject-open::after { content: ""; position: absolute; inset: 0 }
 .profe-subject strong { font: 700 21px/1.15 var(--heading); letter-spacing: -.03em }
 .profe-subject small { font: 13px/1.4 var(--heading); color: #48605f }
+.profe-subject-top { display: flex; align-items: center; justify-content: space-between; gap: 8px }
 .profe-subject-code {
-  justify-self: start; display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px;
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px;
   background: var(--ink); color: var(--signal); font: 700 11px var(--mono); letter-spacing: .06em;
 }
+.profe-subject-top .profe-subject-code { align-self: center }
 .profe-subject-code svg { width: 13px; height: 13px }
-.profe-subject-stats { display: flex; align-items: center; gap: 6px; margin-top: auto; font: 11px var(--mono); color: #37545a }
-.profe-subject-stats svg { width: 16px; height: 16px; margin-left: auto }
+.profe-copy {
+  position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 0 8px;
+  background: var(--desk); color: var(--ink); border: 2px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); font: 700 12px var(--heading);
+}
+.profe-copy svg { width: 14px; height: 14px }
+.profe-copy:hover { background: var(--signal) }
+.profe-copy:active { translate: 2px 2px; box-shadow: none }
+.profe-subject-stats { font: 11px var(--mono); color: #37545a }
+.profe-subject-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 10px; border-top: 2px dashed #b0beb3 }
+.profe-subject-actions .profe-button { position: relative; z-index: 1 }
+.profe-subject-go { display: inline-flex; align-items: center; gap: 4px; font: 700 13px var(--heading) }
+.profe-subject-go svg { width: 16px; height: 16px }
 .profe-new { background: #d8e7df; border-top-color: var(--signal) }
+.profe-new .profe-button { margin-top: auto }
 
 /* /profe/:subjectId: cabecera de la asignatura. */
 .profe-subject-head {

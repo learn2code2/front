@@ -1,7 +1,7 @@
 import { StrictMode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowLeft, BookOpen, Home } from 'pixelarticons/react'
+import { ArrowLeft, BookOpen, Home, Key } from 'pixelarticons/react'
 import '@fontsource/silkscreen/latin-400.css'
 import '@fontsource/inter/latin-400.css'
 import '@fontsource/inter/latin-600.css'
@@ -9,6 +9,7 @@ import '@fontsource/inter/latin-700.css'
 import '@fontsource/jetbrains-mono/latin-400.css'
 import '@fontsource-variable/space-grotesk'
 import { AvatarEditor } from './components/AvatarEditor.tsx'
+import { TitleBackdrop } from './components/TitleBackdrop.tsx'
 import type { ScreenPoint } from './components/OverworldCanvas.tsx'
 import { defaultAvatar } from './game/avatar.ts'
 import type { Avatar } from './game/avatar.ts'
@@ -29,8 +30,24 @@ import './style.css'
 type Enter = (href: string, point: ScreenPoint | null) => void
 type Iris = { href: string; point: ScreenPoint; opening: boolean }
 
+// Avisos (página no encontrada, nivel bloqueado, sin conexión…) en el marco de la portada: el archipiélago de fondo y
+// una tarjeta de cartucho con la salida.
 function Message({ title, text, href = '/', action = 'Volver al mapa' }: { title: string; text: string; href?: string; action?: string }) {
-  return <main className="page empty-page"><h1>{title}</h1><p>{text}</p><a className="button primary" href={href}><ArrowLeft aria-hidden="true" /> {action}</a></main>
+  return <main className="title-screen">
+    <TitleBackdrop />
+    <header className="title-top">
+      <a className="brand title-pill" href="/" aria-label="Learn2Code, inicio">
+        <span className="brand-icon" aria-hidden="true">[2]</span><strong>Learn<span>2</span>Code</strong></a>
+    </header>
+    <section className="join-cartridge title-card" aria-labelledby="message-title">
+      <div className="join-label">
+        <span className="join-eyebrow"><Key aria-hidden="true" /> LEARN2CODE</span>
+        <h1 id="message-title" tabIndex={-1}>{title}</h1>
+        <p>{text}</p>
+      </div>
+      <div className="title-access"><a className="join-submit" href={href}><ArrowLeft aria-hidden="true" /> {action}</a></div>
+    </section>
+  </main>
 }
 
 // Sala de un puesto: pide el document (GET /artifacts/{id}; si al alumno le falta un prerrequisito, 403
@@ -145,8 +162,7 @@ function App() {
   const avatarControl = role === undefined || teacher ? null
     : <AvatarEditor avatar={avatar} onChange={(value) => { storeAvatar(value); setAvatar(value) }} />
   const shownAvatar = teacher ? defaultAvatar : avatar
-  // La portada lleva su propia cabecera flotante sobre el archipiélago (con sesión o sin ella): sin la del sitio.
-  const titleScreen = home || Boolean(joining)
+  // Cada pantalla lleva su cabecera flotante sobre el archipiélago; la barra del sitio solo queda en el editor.
   function navigate(href: string, replace = false) {
     if (replace) history.replaceState(null, '', href)
     else history.pushState(null, '', href)
@@ -245,19 +261,19 @@ function App() {
       onTeacher={() => navigate('/profe', true)} onCode={(code) => navigate(`/join/${encodeURIComponent(code)}`, true)} />
     : teaching ? teaching[1] ? <TeacherSubject key={route} subjectId={teaching[1]} navigate={navigate} /> : <TeacherHome key={route} navigate={navigate} />
     : editing ? <EditorPage search={route.slice(pathname.length)} />
-    : returning || joinAlias ? <main className="page" aria-busy="true" />
+    : returning || joinAlias ? <main className="title-screen" aria-busy="true" />
     : <Message title="Página no encontrada" text="Esta página no existe. Vuelve a la portada para seguir aprendiendo." action="Ir a la portada" />
   return <div className="game-shell" data-iris={iris ? iris.opening ? 'opening' : 'closing' : undefined}>
     <div className="game-frame" ref={frame} inert={Boolean(iris)}>
     {subject ? <SubjectWorld key={route} subjectId={subject[1]} artifactId={subject[2]} avatar={shownAvatar}
       avatarControl={avatarControl} enter={enter} busy={Boolean(iris)} /> : <>
-    {!titleScreen && <header className="site-header">
+    {editing && <header className="site-header">
       <div className="header-inner">
         <a className="brand" href="/" aria-label="Learn2Code, inicio">
           <span className="brand-icon" aria-hidden="true">[2]</span><strong>Learn<span>2</span>Code</strong></a>
         <nav aria-label="Navegación principal">
           <a href="/"><Home aria-hidden="true" /> Inicio</a>
-          <a href="/profe" aria-current={teaching || editing ? 'page' : undefined}><BookOpen aria-hidden="true" /> Profe</a>
+          <a href="/profe" aria-current="page"><BookOpen aria-hidden="true" /> Profe</a>
         </nav>
         {avatarControl}
       </div>

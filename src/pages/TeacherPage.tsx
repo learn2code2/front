@@ -5,7 +5,8 @@ import { closestCenter, DndContext, DragOverlay, KeyboardSensor, PointerSensor, 
 import type { Active, Announcements, DragEndEvent, DragOverEvent, Over } from '@dnd-kit/core'
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { ArrowLeft, ArrowRight, BookOpen, Chart, Check, Copy, Link, Lock, Map as MapIcon, Move, Pencil, Plus, Trash } from 'pixelarticons/react'
+import { ArrowLeft, ArrowRight, BookOpen, Chart, Check, Copy, Link, Lock, Logout, Map as MapIcon, Move, Pencil, Plus, Trash, User as UserIcon } from 'pixelarticons/react'
+import { TitleBackdrop } from '../components/TitleBackdrop.tsx'
 import { sortedTopics, stationLabel } from '../game/worldRules.ts'
 import { logout, me } from '../services/session.ts'
 import {
@@ -14,6 +15,7 @@ import {
 } from '../services/teacherApi.ts'
 import { ApiError, getSubjectById, listSubjects } from '../services/worldApi.ts'
 import type { ArtifactKind, ArtifactNode, SubjectSummary, SubjectTree, TopicNode, User } from '../types/db.ts'
+import './homePage.css'
 import './teacherPage.css'
 
 // Menú del profe: /profe (sus asignaturas) y /profe/:subjectId (una asignatura: sus temas = islas y sus
@@ -66,24 +68,47 @@ function TeacherGate({ navigate, children }: { navigate: Navigate; children: (us
     navigate('/', true)
   }
   if (teacher) return children(teacher, () => void leave())
-  if (user === 'error') return <main className="page empty-page">
-    <h1 tabIndex={-1}>Sin conexión</h1>
-    <p role="alert">No se ha podido conectar con el servidor. Recarga la página en un momento.</p>
-  </main>
-  return <main className="page profe-page" aria-busy="true" />
+  if (user === 'error') return <Notice notice="No se ha podido conectar con el servidor. Recarga la página en un momento." screen />
+  return <main className="profe-screen" aria-busy="true" />
 }
 
-function Notice({ notice, onClose }: { notice: string; onClose: () => void }) {
+function Notice({ notice, onClose, screen = false }: { notice: string; onClose?: () => void; screen?: boolean }) {
   if (!notice) return null
-  return <p className="profe-notice" role="alert"><Lock aria-hidden="true" /> {notice}
-    <button type="button" onClick={onClose} aria-label="Cerrar el aviso">✕</button></p>
+  const text = <p className="profe-notice" role="alert"><Lock aria-hidden="true" /> {notice}
+    {onClose && <button type="button" onClick={onClose} aria-label="Cerrar el aviso">✕</button>}</p>
+  // Sin conexión antes de saber quién eres: el aviso solo, en el marco.
+  if (screen) return <ProfeFrame><SheetHead title="Sin conexión" text="El menú del profe necesita el servidor." />
+    <div className="profe-sheet-body">{text}</div></ProfeFrame>
+  return text
 }
 
-function TopBar({ user, onLogout, children }: { user: User; onLogout: () => void; children?: ReactNode }) {
-  return <div className="profe-topbar">
+// Marco del menú del profe, el de la portada: el archipiélago de fondo, la cabecera flotante (logo, volver, quién ha
+// entrado y Salir) y la hoja de cartucho en el centro. A diferencia de la portada, la página sí hace scroll.
+function ProfeFrame({ user, onLogout, back, wide = false, busy, children }: {
+  user?: User; onLogout?: () => void; back?: boolean; wide?: boolean; busy?: boolean; children: ReactNode
+}) {
+  return <div className="profe-screen">
+    <TitleBackdrop />
+    <header className="title-top profe-top">
+      <a className="brand title-pill" href="/profe" aria-label="Learn2Code, menú del profe">
+        <span className="brand-icon" aria-hidden="true">[2]</span><strong>Learn<span>2</span>Code</strong>
+        <span className="profe-top-section">Menú del profe</span></a>
+      {user && <div className="title-actions">
+        {back && <a className="title-pill" href="/profe"><ArrowLeft aria-hidden="true" /> Mis asignaturas</a>}
+        <span className="title-pill profe-who"><UserIcon aria-hidden="true" /> {user.name}</span>
+        <button type="button" className="title-pill" onClick={onLogout}><Logout aria-hidden="true" /> Salir</button>
+      </div>}
+    </header>
+    <main className={`profe-page profe-sheet${wide ? ' wide' : ''}`} aria-busy={busy}>{children}</main>
+  </div>
+}
+
+/** Cabecera en petróleo de la hoja: «MENÚ DEL PROFE», el título y una línea de explicación. */
+function SheetHead({ title, text }: { title: string; text: string }) {
+  return <div className="profe-sheet-head">
     <span className="profe-eyebrow"><BookOpen aria-hidden="true" /> MENÚ DEL PROFE</span>
-    {children}
-    <span className="profe-user">{user.name}<button type="button" onClick={onLogout}>Salir</button></span>
+    <h1 tabIndex={-1}>{title}</h1>
+    <p>{text}</p>
   </div>
 }
 
@@ -122,30 +147,61 @@ function SubjectList({ user, onLogout, navigate }: { user: User; onLogout: () =>
     }
   }
 
-  return <main className="page profe-page">
-    <TopBar user={user} onLogout={onLogout} />
-    <div className="profe-heading">
-      <h1 tabIndex={-1}>Mis asignaturas</h1>
-      <p>Organiza cada asignatura en temas y cada tema en niveles de teoría o práctica. Tus alumnos los recorren en un mapa: cada tema es una isla.</p>
+  return <ProfeFrame user={user} onLogout={onLogout}>
+    <SheetHead title="Mis asignaturas"
+      text="Organiza cada asignatura en temas y niveles; tus alumnos la recorren en un mapa donde cada tema es una isla." />
+    <div className="profe-sheet-body">
+      <Notice notice={notice} onClose={() => setNotice('')} />
+      <div className="profe-subjects" aria-busy={!subjects}>
+        {subjects?.map((subject) => <SubjectCard key={subject.id} subject={subject} />)}
+        <form className="profe-subject profe-new" onSubmit={(event) => void create(event)}>
+          <span className="profe-subject-code"><Plus aria-hidden="true" /> NUEVA</span>
+          <label>Título<input value={title} maxLength={120} required placeholder="Programación 2" onChange={(event) => setTitle(event.target.value)} /></label>
+          <label>Descripción<input value={description} maxLength={1000} placeholder="Opcional" onChange={(event) => setDescription(event.target.value)} /></label>
+          <button type="submit" className="profe-button primary" disabled={busy || !title.trim()}>Crear asignatura</button>
+        </form>
+      </div>
+      {subjects && !subjects.length && !notice && <p className="profe-empty">Todavía no tienes asignaturas: crea la primera.</p>}
     </div>
-    <Notice notice={notice} onClose={() => setNotice('')} />
-    <div className="profe-subjects" aria-busy={!subjects}>
-      {subjects?.map((subject) => <a key={subject.id} className="profe-subject" href={`/profe/${subject.id}`}>
-        <span className="profe-subject-code">{subject.join_code}</span>
-        <strong>{subject.title}</strong>
-        {subject.description && <small>{subject.description}</small>}
-        <span className="profe-subject-stats">{subject.topic_count} {subject.topic_count === 1 ? 'tema' : 'temas'} · {subject.artifact_count} {subject.artifact_count === 1 ? 'nivel' : 'niveles'}
-          <ArrowRight aria-hidden="true" /></span>
-      </a>)}
-      <form className="profe-subject profe-new" onSubmit={(event) => void create(event)}>
-        <span className="profe-subject-code"><Plus aria-hidden="true" /> NUEVA</span>
-        <label>Título<input value={title} maxLength={120} required placeholder="Programación 2" onChange={(event) => setTitle(event.target.value)} /></label>
-        <label>Descripción<input value={description} maxLength={1000} placeholder="Opcional" onChange={(event) => setDescription(event.target.value)} /></label>
-        <button type="submit" className="profe-button primary" disabled={busy || !title.trim()}>Crear asignatura</button>
-      </form>
+  </ProfeFrame>
+}
+
+/** Copia el código de clase y lo dice un momento en el propio botón. */
+function useCopy(code: string | null) {
+  const [copied, setCopied] = useState(false)
+  async function copy() {
+    if (!code) return
+    try {
+      await navigator.clipboard.writeText(code)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1800)
+    } catch {
+      // Sin permiso para el portapapeles: el código se ve y se puede seleccionar a mano.
+    }
+  }
+  return [copied, copy] as const
+}
+
+// Toda la tarjeta abre la asignatura (el enlace del título se estira por encima); copiar el código y ver el mapa
+// quedan por encima de ese enlace.
+function SubjectCard({ subject }: { subject: SubjectSummary }) {
+  const [copied, copy] = useCopy(subject.join_code)
+  return <article className="profe-subject">
+    {subject.join_code && <div className="profe-subject-top">
+      <span className="profe-subject-code">{subject.join_code}</span>
+      <button type="button" className="profe-copy" onClick={() => void copy()}
+        aria-label={copied ? 'Código copiado' : `Copiar el código ${subject.join_code}`}>
+        {copied ? <><Check aria-hidden="true" /> ¡Copiado!</> : <><Copy aria-hidden="true" /> Copiar</>}
+      </button>
+    </div>}
+    <a className="profe-subject-open" href={`/profe/${subject.id}`}><strong>{subject.title}</strong></a>
+    {subject.description && <small>{subject.description}</small>}
+    <span className="profe-subject-stats">{subject.topic_count} {subject.topic_count === 1 ? 'tema' : 'temas'} · {subject.artifact_count} {subject.artifact_count === 1 ? 'nivel' : 'niveles'}</span>
+    <div className="profe-subject-actions">
+      <a className="profe-button" href={`/w/${subject.id}`}><MapIcon aria-hidden="true" /> Ver mapa</a>
+      <span className="profe-subject-go" aria-hidden="true">Abrir <ArrowRight /></span>
     </div>
-    {subjects && !subjects.length && !notice && <p className="profe-empty">Todavía no tienes asignaturas: crea la primera.</p>}
-  </main>
+  </article>
 }
 
 // /profe/:subjectId: una asignatura concreta.
@@ -263,15 +319,17 @@ function SubjectEditor({ user, onLogout, subjectId, navigate }: { user: User; on
     return () => { alive.current = false }
   }, [subjectId])
 
-  if (tree === 'loading') return <main className="page profe-page" aria-busy="true"><TopBar user={user} onLogout={onLogout} /></main>
-  if (!tree || tree === 'forbidden') return <main className="page profe-page">
-    <TopBar user={user} onLogout={onLogout} />
-    <div className="profe-heading">
-      <h1 tabIndex={-1}>{tree ? 'Esta asignatura es de otro profe' : 'Asignatura no encontrada'}</h1>
-      <p>{tree ? 'Solo su profe puede editarla.' : 'Puede que la hayas borrado.'}</p>
+  if (tree === 'loading') return <ProfeFrame user={user} onLogout={onLogout} back wide busy>
+    <div className="profe-sheet-body">{notice && <Notice notice={notice} onClose={() => setNotice('')} />}</div>
+  </ProfeFrame>
+  if (!tree || tree === 'forbidden') return <ProfeFrame user={user} onLogout={onLogout} back>
+    <SheetHead title={tree ? 'Esta asignatura es de otro profe' : 'Asignatura no encontrada'}
+      text={tree ? 'Solo su profe puede editarla.' : 'Puede que la hayas borrado.'} />
+    <div className="profe-sheet-body">
+      {notice && <Notice notice={notice} onClose={() => setNotice('')} />}
+      <a className="profe-button" href="/profe"><ArrowLeft aria-hidden="true" /> Mis asignaturas</a>
     </div>
-    <a className="profe-button" href="/profe"><ArrowLeft aria-hidden="true" /> Mis asignaturas</a>
-  </main>
+  </ProfeFrame>
 
   const saved = sortedTopics(tree)
   const topics = draft ?? saved
@@ -338,8 +396,7 @@ function SubjectEditor({ user, onLogout, subjectId, navigate }: { user: User; on
 
   const draggedTopic = draggingKind === 'topic' ? topics.findIndex(({ id }) => id === dragging?.id) : -1
   const draggedLevel = draggingKind === 'level' && dragging ? findLevel(topics, String(dragging.id)) : null
-  return <main className="page profe-page" aria-busy={busy}>
-    <TopBar user={user} onLogout={onLogout}><a className="profe-back" href="/profe"><ArrowLeft aria-hidden="true" /> Mis asignaturas</a></TopBar>
+  return <ProfeFrame user={user} onLogout={onLogout} back wide busy={busy}><div className="profe-sheet-body">
     <SubjectHeader tree={tree} topicCount={topics.length} levelCount={levelCount} busy={busy}
       onSave={(changes) => void run(() => updateSubject(tree.id, changes))}
       onDelete={() => {
@@ -383,7 +440,7 @@ function SubjectEditor({ user, onLogout, subjectId, navigate }: { user: User; on
       {!topics.length && <p className="profe-empty">Esta asignatura todavía no tiene temas: crea el primero para empezar.</p>}
       <NewTopic busy={busy} onCreate={(title, description) => void run(() => createTopic(tree.id, title, description))} />
     </section>
-  </main>
+  </div></ProfeFrame>
 }
 
 function SubjectHeader({ tree, topicCount, levelCount, busy, onSave, onDelete }: {
@@ -392,23 +449,12 @@ function SubjectHeader({ tree, topicCount, levelCount, busy, onSave, onDelete }:
 }) {
   const [title, setTitle] = useState(tree.title)
   const [description, setDescription] = useState(tree.description)
-  const [copied, setCopied] = useState(false)
+  const [copied, copy] = useCopy(tree.join_code)
   useEffect(() => {
     setTitle(tree.title)
     setDescription(tree.description)
   }, [tree.title, tree.description])
   const changed = title.trim() !== tree.title || description.trim() !== tree.description
-
-  async function copy() {
-    if (!tree.join_code) return
-    try {
-      await navigator.clipboard.writeText(tree.join_code)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1800)
-    } catch {
-      // Sin permiso para el portapapeles: el código se ve y se puede seleccionar a mano.
-    }
-  }
 
   return <section className="profe-subject-head" aria-label="Asignatura">
     <form className="profe-label" onSubmit={(event) => {

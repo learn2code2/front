@@ -227,7 +227,7 @@ export function HomePage({ initialCode, avatar, avatarControl, onJoined, onTeach
   }, [student])
 
   // Mientras se comprueba la sesión, o mientras el profe se va a su menú, no se pinta nada.
-  if (user === 'loading' || teacher) return <main className="page" aria-busy="true" />
+  if (user === 'loading' || teacher) return <main className="title-screen" aria-busy="true" />
   if (!student) return <TitleScreen user={user} avatar={avatar} code={code} onUser={setUser} onCode={onCode} />
   return <TitleFrame avatar={avatar} actions={avatarControl} title="¿Qué vas a aprender hoy?"
     text="Elige una asignatura y sigue donde lo dejaste. Cada tema tiene niveles de teoría y práctica; en el mapa, cada tema es una isla.">
