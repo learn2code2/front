@@ -897,13 +897,13 @@ async function generarConProgreso(fragmentos, { boton, progreso, barra }) {
     const r = await generarVarios(fragmentos, {
       firma,
       alAvanzar: ({ hechos, total, nuevos }) => {
-        progreso.textContent = `Generando… ${hechos}/${total} (${nuevos} nuevos)`;
+        progreso.textContent = `Preparando el audio… ${hechos}/${total} (${nuevos} generados)`;
         if (barra) barra.style.width = `${total ? (hechos / total) * 100 : 100}%`;
       },
     });
     progreso.textContent = r.errores.length
       ? `⚠ ${r.nuevos} generados, ${r.errores.length} con error: ${r.errores[0].error}`
-      : `✓ Listo: ${r.nuevos} audios nuevos, ${r.yaEstaban} ya estaban generados con esta voz.`;
+      : `✓ Listo para los alumnos: ${r.nuevos} generados, ${r.subidos} subidos desde este navegador (gratis), ${r.yaEstaban} ya estaban.`;
     return r;
   } finally {
     boton.disabled = false;
