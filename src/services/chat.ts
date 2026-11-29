@@ -7,7 +7,7 @@ export interface ChatMessage {
   autor: 'profe' | 'alumno'
   origen: 'teacher' | 'student' | 'ai_draft'
   texto: string
-  contexto: { room_id?: string; titulo?: string } | null
+  contexto: { room_id?: string; artifact_id?: string; titulo?: string } | null
   fecha: string
   leidoPorProfe: boolean
   leidoPorAlumno: boolean

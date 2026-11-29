@@ -14,6 +14,7 @@ import type { Avatar } from './game/avatar.ts'
 import { artifactLock, worldStations } from './game/worldRules.ts'
 import type { ArtifactDetail, SubjectTree } from './types/db.ts'
 import { ArtifactRoom } from './pages/ArtifactRoom.tsx'
+import { TeacherChat } from './components/TeacherChat.tsx'
 import type { RoomArtifact } from './pages/ArtifactRoom.tsx'
 import { EditorPage } from './pages/EditorPage.tsx'
 import { JoinPage } from './pages/JoinPage.tsx'
@@ -237,7 +238,7 @@ function App() {
       {page}
     </>}
     </div>
-    {play && !iris && <TeacherChat roomId={roomId} />}
+    {subject && !iris && <TeacherChat artifactId={subject[2]} />}
   </div>
 }
 

@@ -24,7 +24,7 @@ function ago(date: string) {
 
 // 📬 Chat del alumno con su profe: mensajes del profe (feedback) y preguntas del alumno.
 // Dentro de una sala, la pregunta lleva su contexto («Sobre la sala 1-2»).
-export function TeacherChat({ roomId }: { roomId?: string }) {
+export function TeacherChat({ artifactId, levelTitle }: { artifactId?: string; levelTitle?: string }) {
   const [chat, setChat] = useState<Chat | null>(null)
   const [me, setMe] = useState<DemoStudent | null>(null)
   const [students, setStudents] = useState<DemoStudent[]>([])
@@ -67,12 +67,12 @@ export function TeacherChat({ roomId }: { roomId?: string }) {
 
   function send() {
     if (!chat || !me || !text.trim()) return
-    chat.enviar(me.id, { autor: 'alumno', texto: text, nombre: me.name, contexto: roomId && aboutRoom ? { room_id: roomId } : null })
+    chat.enviar(me.id, { autor: 'alumno', texto: text, nombre: me.name, contexto: artifactId && aboutRoom ? { artifact_id: artifactId, titulo: levelTitle } : null })
     setText('')
   }
 
   if (!chat) return null
-  return <div className={`teacher-chat ${roomId ? 'in-room' : 'on-map'}${open ? ' open' : ''}`}>
+  return <div className={`teacher-chat ${artifactId ? 'in-room' : 'on-map'}${open ? ' open' : ''}`}>
     {open && <section className="tc-panel" aria-label="Chat con tu profe">
       <header>
         <strong>Chat con tu profe</strong>
@@ -91,13 +91,13 @@ export function TeacherChat({ roomId }: { roomId?: string }) {
       {me ? <>
         <div className="tc-thread" ref={thread}>
           {messages.length ? messages.map((message) => <div key={message.id} className={`tc-msg ${message.autor}`}>
-            {message.contexto?.room_id && <small className="tc-context">📍 Sala {message.contexto.room_id}</small>}
+            {message.contexto && <small className="tc-context">📍 {message.contexto.room_id ? `Sala ${message.contexto.room_id}` : message.contexto.titulo ?? 'Sobre un nivel'}</small>}
             <p><Inline text={message.texto} /></p>
             <small className="tc-meta">{message.autor === 'profe' ? 'Tu profe' : 'Tú'} · {ago(message.fecha)}</small>
           </div>) : <p className="tc-empty">Aún no hay mensajes. Si te atascas, pregunta aquí: tu profe te contestará.</p>}
         </div>
         <form className="tc-form" onSubmit={(event) => { event.preventDefault(); send() }}>
-          {roomId && <label className="tc-about"><input type="checkbox" checked={aboutRoom} onChange={(event) => setAboutRoom(event.target.checked)} /> Sobre la sala {roomId}</label>}
+          {artifactId && <label className="tc-about"><input type="checkbox" checked={aboutRoom} onChange={(event) => setAboutRoom(event.target.checked)} /> Sobre este nivel{levelTitle ? `: ${levelTitle}` : ''}</label>}
           <textarea rows={2} value={text} placeholder="Pregunta a tu profe…" onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); send() } }} />
           <button type="submit" className="tc-send" disabled={!text.trim()}>Enviar</button>

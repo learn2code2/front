@@ -6,7 +6,6 @@
 //   La IA solo propone: el profe decide qué hace y qué envía.
 // - Chat: public/aula/chat.js (de momento en este navegador).
 import { md } from '../schema/md.js';
-import { leerMundo } from '../datos.js';
 import * as chat from '../chat.js';
 
 const CLAVE_RESUMEN = 'aula:v1:resumen-clase';
@@ -107,7 +106,14 @@ export function montarClase(raiz, api) {
   }
 
   function pintarMapa() {
-    const mundo = leerMundo();
+    // Islas a partir de las salas de los resultados («1-2» → isla 1, puesto 2).
+    const islas = new Map();
+    for (const a of resultados.artifacts) {
+      const [isla] = String(a.room_id ?? '').split('-');
+      if (!islas.has(isla)) islas.set(isla, { name: `Isla ${isla}`, rooms: [] });
+      islas.get(isla).rooms.push({ id: a.room_id });
+    }
+    const mundo = [...islas.values()];
     const porSala = new Map(resultados.artifacts.map((a) => [a.room_id, a]));
     return h('section', { class: 'clase-bloque' },
       h('h3', {}, '🗺 Mapa de la clase', h('span', { class: 'ayuda' }, `${resultados.students.length} alumnos`)),
@@ -263,7 +269,7 @@ export function montarClase(raiz, api) {
       s.stuck_on.length ? h('p', { class: 'atasco' }, `⚠ Atascado en ${s.stuck_on.map((id) => `${sala(id)} · ${artifact(id)?.title}`).join(', ')}`) : null,
       s.misconceptions.length ? h('div', { class: 'errores-alumno' }, s.misconceptions.slice(0, 3).map((m) => h('span', { class: 'chip-error', title: m.id }, `${nombreError(m.id)} ×${m.count}`))) : null,
       h('div', { class: 'hilo' }, mensajes.length ? mensajes.map((m) => h('div', { class: `burbuja ${m.autor}` },
-        m.contexto ? h('small', { class: 'contexto' }, `📍 Sala ${m.contexto.room_id}${m.contexto.titulo ? ` · ${m.contexto.titulo}` : ''}`) : null,
+        m.contexto ? h('small', { class: 'contexto' }, `📍 ${m.contexto.room_id ? `Sala ${m.contexto.room_id}` : m.contexto.titulo ?? artifact(m.contexto.artifact_id)?.title ?? 'Un nivel'}`) : null,
         mdEl(m.texto),
         h('small', { class: 'meta' }, `${m.autor === 'profe' ? (m.origen === 'ai_draft' ? 'Tú (con ayuda de la IA)' : 'Tú') : s.name.split(' ')[0]} · ${hace(m.fecha)}${m.autor === 'profe' ? (m.leidoPorAlumno ? ' · ✓✓ leído' : ' · ✓ enviado') : ''}`)))
         : h('p', { class: 'ayuda' }, 'Aún no os habéis escrito. El alumno verá tus mensajes en el mapa (📬).')),

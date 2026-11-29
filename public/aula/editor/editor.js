@@ -6,7 +6,9 @@ import { validar } from '../schema/validar.js';
 import { estadoPantalla } from '../schema/estado.js';
 import { PLANTILLAS } from '../examples/index.js';
 import * as back from '../datos.js';
-import { montarChat } from './ia.js';
+import { montarChat, estadoBack } from './ia.js';
+import { montarClase } from './clase.js';
+import * as mensajesChat from '../chat.js';
 import { campoEspecial, AVANZADAS } from './campos.js';
 import { ejecutarPython, entradasDe, soloEntradas, pasosDesdeTraza } from '../player/runner.js';
 import { fragmentosDe, generarVarios, firmaVoz, tieneAudio, reproducir, parar as pararVoz, leerConfigVoz, guardarConfigVoz } from '../player/voz.js';
@@ -278,6 +280,7 @@ function pintarArbol() {
       h('div', { class: 'codigo-union', title: 'Los alumnos entran en la portada con este código' }, 'Código de clase: ', h('b', {}, s.join_code)),
       h('a', { class: 'btn-mapa', href: `/w/${s.id}`, target: '_blank', rel: 'noopener', title: 'Abre el mapa de los alumnos (tú no tienes bloqueos)' },
         '🏝 Ver archipiélago', h('small', {}, `${s.topics.length} ${s.topics.length === 1 ? 'isla' : 'islas'} · ${s.topics.reduce((n, t) => n + t.artifacts.length, 0)} niveles`)),
+      h('button', { class: 'btn-mapa', onclick: () => panelAudioCurso() }, '🎙 Audio de toda la asignatura', h('small', {}, 'Narración con ElevenLabs')),
       s.topics.map((t, ti) => h('div', { class: 'tema' },
         h('div', { class: 'fila fila-tema', title: `Isla ${ti + 1} del mapa` }, h('span', { class: 'nombre' }, `${ti + 1}. ${t.title}`)),
         t.artifacts.map((a, ai) => h('div', { class: `fila fila-art ${a.id === artId ? 'sel' : ''}`, onclick: () => seleccionarArt(a.id) },
@@ -911,44 +914,40 @@ function panelNarracion(d) {
   ];
 }
 
-// Audio de todo el curso de una vez (o solo de lo que está en el mapa del juego).
+// Audio de toda la asignatura de una vez: todos sus niveles (el document de cada uno se pide al back).
 function panelAudioCurso() {
-  const s = datos.subjects[0];
-  const soloMapa = h('input', { type: 'checkbox', checked: true });
   const resumen = h('p', { class: 'ayuda' }, 'Calculando…');
   const lista = h('ul', { class: 'lista-audio' });
   const progreso = h('div', { class: 'ayuda' });
   const barra = h('div');
-  const elegidos = () => {
-    const enMapa = new Set(Object.values(s.estaciones ?? {}));
-    return todosLosArtifacts(datos).filter((a) => !soloMapa.checked || enMapa.has(a.id));
-  };
-  const fragmentosDeTodos = () => elegidos().flatMap((a) => fragmentosDe(a.document).map((f) => ({ ...f, artifact: a })));
+  const niveles = () => todosTemas().flatMap((t) => t.artifacts.map((a) => ({ ...a, tema: t })));
+  let fragmentos = [];
   const pintar = async () => {
     const firma = await firmaActual();
-    const arts = elegidos();
-    const filas = await Promise.all(arts.map(async (a) => {
-      const fr = fragmentosDe(a.document);
+    const filas = [];
+    fragmentos = [];
+    for (const nivel of niveles()) {
+      const a = await cargarDoc(nivel.id).catch(() => null);
+      const fr = a?.document ? fragmentosDe(a.document) : [];
+      fragmentos.push(...fr);
       const con = (await Promise.all(fr.map((f) => tieneAudio(f.texto, firma)))).filter(Boolean).length;
-      return { a, total: fr.length, con };
-    }));
+      filas.push({ a: nivel, total: fr.length, con });
+    }
     const total = filas.reduce((n, f) => n + f.total, 0);
     const hechos = filas.reduce((n, f) => n + f.con, 0);
-    const caracteres = fragmentosDeTodos().reduce((n, f) => n + f.texto.length, 0);
-    resumen.textContent = `${arts.length} artifacts · ${total} fragmentos · ${caracteres} caracteres · faltan ${total - hechos}`;
+    const caracteres = fragmentos.reduce((n, f) => n + f.texto.length, 0);
+    resumen.textContent = `${filas.length} niveles · ${total} fragmentos · ${caracteres} caracteres · faltan ${total - hechos}`;
     lista.replaceChildren(...filas.map(({ a, total: t, con }) => h('li', { class: !t ? 'sin' : con === t ? 'ok' : '' },
-      h('span', {}, a.title), h('small', {}, `${a.tema.title}`), h('b', {}, !t ? 'sin texto' : con === t ? '✓' : `${con}/${t}`))));
+      h('span', {}, a.title), h('small', {}, a.tema.title), h('b', {}, !t ? 'sin texto' : con === t ? '✓' : `${con}/${t}`))));
     generar.disabled = total === hechos;
   };
-  const generar = h('button', { class: 'primario', onclick: async () => {
-    await generarConProgreso(fragmentosDeTodos(), { boton: generar, progreso, barra });
+  const generar = h('button', { class: 'primario', disabled: true, onclick: async () => {
+    await generarConProgreso(fragmentos, { boton: generar, progreso, barra });
     void pintar();
   } }, '🎙 Generar lo que falta');
-  soloMapa.onchange = pintar;
   void pintar();
-  abrirModal('Audio de todo el curso', h('div', { class: 'form-ia' },
-    h('p', { class: 'ayuda' }, 'Genera con ElevenLabs la narración de todos los artifacts, 3 a la vez. Solo se genera lo que falta o lo que se hizo con otra voz.'),
-    h('label', { class: 'check' }, soloMapa, 'Solo los artifacts que están en el mapa del juego'),
+  abrirModal('Audio de toda la asignatura', h('div', { class: 'form-ia' },
+    h('p', { class: 'ayuda' }, 'Genera con ElevenLabs la narración de todos los niveles, 3 a la vez. Solo se genera lo que falta o lo que se hizo con otra voz.'),
     resumen, lista,
     h('div', { class: 'progreso-curso' }, barra), progreso,
     h('div', { class: 'botones' }, h('button', { class: 'mini', onclick: configurarVoz }, '⚙ Voz'), generar)));
